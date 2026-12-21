@@ -1,0 +1,21 @@
+<!doctype html><html lang="vi"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Planner học tập</title><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon.png">
+<style>
+:root{color-scheme:light dark;--bg:#eef2f6;--card:#fff;--ink:#14243a;--mut:#5b6b80;--line:#cbd5e1;--acc:#1f5fbf;--hot:#ffd84d;--bad:#c0362c}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1826;--card:#182438;--ink:#e8eef7;--mut:#99a8bd;--line:#31425c;--acc:#7fb0ff;--hot:#e6bd2e;--bad:#ff8a7d}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system,"Segoe UI",sans-serif;padding:env(safe-area-inset-top) 12px 90px}
+main{max-width:860px;margin:auto}h2{font-size:20px}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;border:0;background:none;padding:14px 2px}nav .on{color:var(--acc);font-weight:700;box-shadow:inset 0 3px var(--acc)}
+button,input,select{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:7px 10px;max-width:100%}
+.now{background:var(--hot);color:#14243a;border-radius:14px;padding:20px;margin-top:14px}.now b{display:block;font-size:26px;line-height:1.25;margin:6px 0}
+.now input,.now button{background:#fff;color:#14243a;width:90px}.now button{width:auto;font-weight:700}
+.row{background:var(--card);border-bottom:1px solid var(--line);padding:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.m{color:var(--mut);font-size:14px}.bad{color:var(--bad)}progress{width:100%;accent-color:var(--acc)}
+label{font-size:13px;color:var(--mut);display:flex;flex-direction:column}.u{width:44px;padding:5px 0}.u.on{background:var(--acc);color:var(--bg)}
+table{border-collapse:collapse;font-size:14px}th,td{border:1px solid var(--line);padding:4px 7px;text-align:left}nav button{font-size:13px}
+.g{width:100%;table-layout:fixed}.g th{font-size:11px;padding:2px}.g td.c{height:22px;padding:0}.l1{background:#f2c94c!important;color:#14243a}.l2{background:#3f8ae0!important;color:#fff}.l3{background:#2f9e6e!important;color:#fff}.an{outline:3px solid var(--ink);outline-offset:-3px}
+.g tr{height:23px}.g td.c{position:relative}.nm{position:absolute;left:0;right:0;top:0;z-index:1;overflow:hidden;pointer-events:none;font-size:11px;line-height:1.15;padding:2px;border-top:2px solid var(--bg)}.wr{box-shadow:inset 0 0 0 3px var(--bad)}.ed{position:fixed;left:0;right:0;bottom:calc(52px + env(safe-area-inset-bottom));z-index:5;border-top:2px solid var(--acc)}
+</style></head><body><main id="v"></main><nav id="n"></nav><script src="seed.js"></script><script src="app.js"></script></body></html>
