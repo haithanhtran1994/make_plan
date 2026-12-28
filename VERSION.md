@@ -1,4 +1,4 @@
-# Planner học tập v3.12
+# Planner học tập v3.13
 
 - Loại khung: Điện thoại, Máy tính, Tool; mỗi khung chọn 1, 2 hoặc cả 3.
 - Sách: thực hành chọn dùng tool hoặc không.
@@ -17,3 +17,4 @@
 - v3.10: dự kiến không lặp unit; khung chưa thực hành/ôn được hiện đúng là lý thuyết theo từng tuần.
 - v3.11: giờ học thật nhập theo phút hoặc giờ.
 - v3.12: thanh chọn nhiều ô hiện đúng loại khung đang có.
+- v3.13: khung đã qua và tab Bây giờ cũng hiện đúng loại việc; không lặp page giữa hai khung trong ngày.

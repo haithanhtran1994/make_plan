@@ -250,9 +250,9 @@ auto=function(){if(!confirm('Xếp lại sách cho toàn bộ lịch tuần? Khu
  free.forEach(s=>{if(s.n)put(s,s.n,'','h')});out.sort((a,b)=>WEEK.indexOf(a.d)-WEEK.indexOf(b.d)||mins(a.s)-mins(b.s));S.slots=out.reduce((L,o)=>{const p=L[L.length-1];if(p&&p.d==o.d&&p.e==o.s&&p.t==o.t&&p.b==o.b&&kk(p)==kk(o))p.e=o.e;else L.push(o);return L},[]);pick=null;picked.clear();save(1);draw()};
 function ring(){if(!('Notification' in window)||Notification.permission!='granted')return;const n=new Date(),m=n.getHours()*60+n.getMinutes();
  daySlots(iso(n)).forEach(s=>{const b=book(s.b),k=iso(n)+' '+s.s;if(!b||!started(b)||s.d!=D[n.getDay()]||m<mins(s.s)||m>=mins(s.s)+5||localStorage.getItem('rang')==k)return;localStorage.setItem('rang',k);
-  const x=new Notification(s.s+'–'+s.e+': '+kt(s)+b.name,{body:'Đến giờ học rồi',icon:'icon.png',requireInteraction:true});x.onclick=()=>{window.focus();tab='Bây giờ';draw();x.close()}})}
+  const x=new Notification(s.s+'–'+s.e+': ['+KL[tgt(s).k]+'] '+b.name,{body:'Đến giờ học rồi',icon:'icon.png',requireInteraction:true});x.onclick=()=>{window.focus();tab='Bây giờ';draw();x.close()}})}
 function allow(){if(!('Notification' in window))return alert('Máy này không hỗ trợ thông báo ở đây');Notification.requestPermission().then(p=>{if(p=='granted'){new Notification('Đã bật nhắc giờ',{body:'Giữ app mở, thu nhỏ cũng được'});ring()}else alert('Thông báo đang bị chặn, hãy cho phép trong cài đặt trang của trình duyệt')})}
-const VER='v3.12';
+const VER='v3.13';
 const khac2=V['Khác'];V['Khác']=()=>'<div class="m">Phiên bản app: <b>'+VER+'</b></div><h2>Thông báo trên máy này</h2><p><button onclick="allow()">Bật thông báo</button></p>'+khac2();
 if(typeof window!='undefined')setInterval(ring,20000);
 V['Hướng dẫn']=()=>{const d=(t,b,o)=>`<details class="row" ${o?'open':''} style="display:block"><summary><b>${t}</b></summary>${b}</details>`;return'<h2>Hướng dẫn dùng</h2>'+
@@ -272,17 +272,20 @@ function backlog(b,B,k){const T=iso(new Date()),ds=S.log.filter(l=>!l.x).map(l=>
  const act=S.log.filter(l=>!l.x&&l.b==b.id&&l.d==d&&(l.k||'h')==k).reduce((a,l)=>a+l.u,0)+(k==main(b)?Object.entries(S.ticks).filter(([key,v])=>key.startsWith(b.id+':')&&v[0]&&v[1]&&iso(new Date(v[1]))==d).length:0);net+=plan_-act}
  return Math.max(0,net)}
 function tgt(s){const b=book(s.b);if(!b)return null;const t=iso(new Date()),nm=new Date().getHours()*60+new Date().getMinutes(),B={...b,hpu:HPU(b)},ds=done(B),k0=kk(s);let k=k0,fb=false;
- const off=kd=>daySlots(t).filter(x=>x.b==b.id&&kk(x)==kd&&x.d==s.d&&mins(x.s)<mins(s.s)&&mins(x.e)>nm&&!S.log.some(l=>!l.x&&l.slot==x.id&&l.d==t)).reduce((a,x)=>a+hrs(x)*S.eff/(B.hpu*rr(B,kd)),0);
+ const acc={h:0,t:0,o:0},off=kd=>acc[kd];
+ daySlots(t).filter(x=>x.b==b.id&&x.d==s.d&&mins(x.s)<mins(s.s)&&mins(x.e)>nm&&!S.log.some(l=>!l.x&&l.slot==x.id&&l.d==t)).sort((p,q)=>mins(p.s)-mins(q.s)).forEach(x=>{const M0=main(b);let kx=kk(x);if(kx!=M0&&ds<B.total&&ds-kdone(B,kx)-acc[kx]<=.5&&fits(b,M0,x))kx=M0;acc[kx]+=hrs(x)*S.eff/(B.hpu*rr(B,kx))});
  const M=main(b);if(k!=M&&ds<B.total&&ds-kdone(B,k)-off(k)<=.5&&fits(b,M,s)){k=M;fb=true}
  const hp=B.hpu*rr(B,k),tb=hrs(s)*S.eff/hp,per=Math.max(1,S.slots.filter(x=>x.b==b.id&&kk(x)==k0).length),cu=Math.min(backlog(b,B,k)/per,tb*.5),tu0=tb+cu,
- dk=kdone(B,k),a=dk+off(k)*(tu0/tb),lim=k==M?B.total:ds,tu=Math.max(0,Math.min(tu0,lim-a)),first=Math.min(lim,Math.floor(a)+1),last=Math.min(lim,Math.max(first,Math.round(a+tu))),lab=KL[k];
+ dk=kdone(B,k),a=dk+off(k)*(tu0/tb),lim=k==M?B.total:ds,tu=Math.max(0,Math.min(tu0,lim-a)),first=Math.min(lim,(tu>=2?Math.round(a):Math.floor(a))+1),last=Math.min(lim,Math.max(first,Math.round(a+tu))),lab=KL[k];
  const q=tu>=1?Math.max(1,Math.round(tu)):+tu.toFixed(2),u=esc(b.unit),over=k!=M&&tu<tu0*.999;
  const text=(fb?'(chưa có phần để '+KL[k0].toLowerCase()+', chuyển sang '+KL[M].toLowerCase()+') ':'')+(dk>=B.total?'Đã xong phần này':k!=M&&!ds?'Chưa học lý thuyết phần nào nên chưa có gì để ôn':tu<=0?'Hết phần đã học để '+lab.toLowerCase():tu>=1?`${u} ${first}${last>first?'–'+last:''} (${last-first+1} ${u}${cu>=.5?', gồm bù '+Math.round(cu):''}${over?', hết phần đã học, giờ còn lại để làm việc khác':''})`:`tiếp ${u} ${first}, làm khoảng ${Math.round(tu*100)}% ${u} này`);
  return{q,text,d:dk,k,lab}}
 // expected units for every block from monday to monday+6, assuming all earlier blocks get done
 function forecast(mon){const out={},real={},today=iso(new Date()),now=new Date().getHours()*60+new Date().getMinutes(),end=plus(mon,6),st={};
  const logs=(d,id)=>S.log.filter(l=>!l.x&&l.d==d&&l.slot==id),fmt=v=>f(Math.round(v*100)/100);
- const note=(d,s)=>{const b=book(s.b),L=logs(d,s.id);if(L.length)out[d+'|'+s.id]='Đã ghi: '+fmt(sum(L,l=>l.u))+' '+b.unit};
+ const note=(d,s)=>{const b=book(s.b),L=logs(d,s.id),key=d+'|'+s.id;if(L.length){out[key]='Đã ghi: '+fmt(sum(L,l=>l.u))+' '+b.unit;real[key]=L[0].k||'h';return}
+  if(d<BS(b))return;const M=main(b);let k=kk(s);if(d==today){const g=tgt(s);k=g.k;out[key]='Đã qua, chưa ghi. '+g.lab+': '+g.text}
+  else{if(k!=M&&done(b)<b.total&&done(b)-kdone(b,k)<=.5&&fits(b,M,s))k=M;out[key]='Đã qua, chưa ghi'}real[key]=k};
  for(let d=mon;d<today&&d<=end;d=plus(d,1))daySlots(d).filter(s=>book(s.b)).forEach(s=>note(d,s));
  for(let d=today,n=0;d<=end&&n<1100;d=plus(d,1),n++)daySlots(d).filter(s=>book(s.b)).sort((a,b)=>mins(a.s)-mins(b.s)).forEach(s=>{const b=book(s.b),key=d+'|'+s.id;
   if(d<BS(b)){out[key]='Chưa tới ngày bắt đầu ('+BS(b).split('-').reverse().join('/')+')';return}
@@ -303,7 +306,7 @@ let selSlot=null;
 V['Bây giờ']=()=>{const n=new Date(),m=n.getHours()*60+n.getMinutes(),T=iso(n),td=daySlots(T).filter(s=>book(s.b)&&started(book(s.b))).sort((a,b)=>mins(a.s)-mins(b.s)),logged=s=>S.log.some(l=>!l.x&&l.slot==s.id&&l.d==T);
  const cur=td.find(s=>s.id==selSlot)||td.find(s=>m>=mins(s.s)-10&&m<mins(s.e)&&!logged(s))||td.find(s=>mins(s.s)>m),b=cur&&book(cur.b),g=cur&&tgt(cur);
  const card=b?`<div class="now">${cur.id==selSlot&&m>=mins(cur.e)?'Ghi bù khung đã qua':m>=mins(cur.s)-10?'Đang đến giờ':'Khung tiếp theo'}: ${cur.s}–${cur.e}${td.some(x=>m>=mins(x.e)&&!logged(x)&&x.id!=cur.id)?'<div style="margin:6px 0">⚠ Có khung đã qua chưa ghi (xem danh sách Hôm nay). Ghi trước để mục tiêu chính xác.</div>':''}<b>${dot(b)}${esc(b.name)}</b><div style="font-size:20px;margin:4px 0">Hôm nay ${g.lab.toLowerCase()}: ${g.text}</div><div class="m" style="color:#14243a">${g.lab}: ${f(g.d)}/${b.total} ${esc(b.unit)}</div><p>Số ${esc(b.unit)} đã học <input id="du" type="number" step="0.5" value="${g.q}"> Giờ học thật <input id="dh" type="number" step="any" min="0" style="width:80px" value="${tShow(hrs(cur)*S.eff)}"> ${tSel('dh')}</p><button onclick="finish(${cur.id})">Ghi kết quả</button><div class="m" style="color:#14243a;margin-top:8px">Học ít hơn mục tiêu thì sửa số rồi bấm, phần thiếu sẽ được bù dần.</div></div>`:`<div class="now"><b>${offsOn(T).length&&!td.length?'Hôm nay nghỉ':S.books.some(started)?'Hôm nay hết khung học rồi':'Chưa tới ngày bắt đầu ('+first()+')'}</b></div>`;
- return card+'<h2>Hôm nay</h2>'+offsOn(T).map(o=>`<div class="row m">Nghỉ ${offLabel(o)}${o.note?': '+esc(o.note):''}</div>`).join('')+td.map(s=>{const x=tgt(s);return`<div class="row"><b>${s.s}–${s.e}</b> ${dot(book(s.b))}${kt(s)}${esc(book(s.b).name)} ${logged(s)?(()=>{const L=S.log.filter(l=>!l.x&&l.slot==s.id&&l.d==T),u=sum(L,l=>l.u),g=sum(L,l=>l.tg||0);return`<b>✓ đã ghi ${f(u)}${g?'/'+f(g):''} ${esc(book(s.b).unit)}</b>`+(g&&u<g*.95?' '+bad('thiếu '+f(g-u)+', sẽ bù dần'):g&&u>g*1.05?' vượt '+f(u-g):'')})():`<span class="m">${x.text}</span> ${m>=mins(s.e)?bad('Chưa ghi')+` <button onclick="selSlot=${s.id};draw();scrollTo(0,0)">Ghi</button>`:m>=mins(s.s)?'<b>Đang diễn ra</b>':''}`}</div>`}).join('')};
+ return card+'<h2>Hôm nay</h2>'+offsOn(T).map(o=>`<div class="row m">Nghỉ ${offLabel(o)}${o.note?': '+esc(o.note):''}</div>`).join('')+td.map(s=>{const x=tgt(s);return`<div class="row"><b>${s.s}–${s.e}</b> ${dot(book(s.b))}[${KL[(logged(s)&&S.log.find(l=>!l.x&&l.slot==s.id&&l.d==T).k)||x.k]}] ${esc(book(s.b).name)} ${logged(s)?(()=>{const L=S.log.filter(l=>!l.x&&l.slot==s.id&&l.d==T),u=sum(L,l=>l.u),g=sum(L,l=>l.tg||0);return`<b>✓ đã ghi ${f(u)}${g?'/'+f(g):''} ${esc(book(s.b).unit)}</b>`+(g&&u<g*.95?' '+bad('thiếu '+f(g-u)+', sẽ bù dần'):g&&u>g*1.05?' vượt '+f(u-g):'')})():`<span class="m">${x.text}</span> ${m>=mins(s.e)?bad('Chưa ghi')+` <button onclick="selSlot=${s.id};draw();scrollTo(0,0)">Ghi</button>`:m>=mins(s.s)?'<b>Đang diễn ra</b>':''}`}</div>`}).join('')};
 let simple=localStorage.getItem('simple')!=='0';
 const tabs=()=>simple?['Bây giờ','Lịch','Sách','Khác']:Object.keys(V);
 function setMode(v){simple=v;localStorage.setItem('simple',v?'1':'0');tab='Khác';draw()}
