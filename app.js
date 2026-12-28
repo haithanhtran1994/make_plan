@@ -113,7 +113,7 @@ function upd(a,i,k,v){S[a][i][k]=(k=='b'||k=='after')&&v?+v:v;if(a=='slots'&&k!=
 function set(k,v){S[k]=v;save(1);draw()}
 function add(a,o){S[a].push({id:Date.now(),...o});save(1);draw()}
 function setGh(k,v){localStorage.setItem('gh',JSON.stringify({...gh(),[k]:v.trim()}));sync()}
-function tick(k){S.ticks[k]=[S.ticks[k]?.[0]?0:1,Date.now()];save();const open=[...document.querySelectorAll('details')].map(d=>d.open);draw();document.querySelectorAll('details').forEach((d,i)=>d.open=open[i])}
+function tick(k){S.ticks[k]=[S.ticks[k]?.[0]?0:1,Date.now()];save();const Q=()=>[...document.querySelectorAll('details:not([data-k])')],open=Q().map(d=>d.open);draw();Q().forEach((d,i)=>d.open=open[i])}
 const tUnit=()=>localStorage.getItem('tunit')||'m';
 const tSel=id=>`<select id="${id}_u" aria-label="Đơn vị thời gian" onchange="setTUnit('${id}',this.value)">${[['m','phút'],['h','giờ']].map(([v,t])=>`<option value="${v}" ${v==tUnit()?'selected':''}>${t}</option>`).join('')}</select>`;
 const tShow=h=>tUnit()=='m'?Math.round(h*60):f(h),tRead=id=>(+$(id).value||0)/($(id+'_u').value=='m'?60:1);
@@ -127,11 +127,39 @@ function calc(o){const b={...o,hpu:HPU(o)},left=Math.max(0,b.total-done(b)),Pp=p
  if(b.dl)r+=`Để kịp ${b.dl} cần <b>${f(wk)} giờ học/tuần</b> (${f(wk/7)} giờ học/ngày). `;
  if(!w&&!b.dl)r+='Nhập giờ thực tế hoặc deadline để xem kết quả. ';
  return r+`Mọi số ở đây là giờ học thật, tính riêng từng cuốn. Giờ lịch = giờ học ÷ ${S.eff}.`}
-function gantt(p){const from=day(first()),rows=p.r.filter(x=>x.act);if(!rows.length)return'';
- const ends=rows.flatMap(x=>[x.end,x.b.dl?day(x.b.dl):null]).filter(Boolean).map(Number),maxT=Math.min(+from+5*365*864e5,Math.max(...ends,+from+14*864e5)),span=maxT-from||1,pc=d=>Math.max(0,Math.min(100,(d-from)/span*100));
- const months=[];for(let d=new Date(from.getFullYear(),from.getMonth()+1,1);+d<maxT;d.setMonth(d.getMonth()+1))months.push(`<span style="position:absolute;left:${pc(d)}%;top:0;font-size:11px;border-left:1px solid var(--line);padding-left:3px;height:100%">${d.getMonth()+1}/${String(d.getFullYear()).slice(2)}</span>`);
- return`<h2>Dòng thời gian</h2><div class="gantt"><div style="position:relative;height:16px">${months.join('')}</div>`+rows.map(x=>{const st=x.from,late=x.end&&x.b.dl&&x.end>day(x.b.dl),col=!x.end?'':late?'var(--bad)':x.prev?'#5b8fd6':'#2f9e6e';
-  return`<div class="gr"><div class="gn">${esc(x.b.name)} <span class="m">${x.end?'xong khoảng '+iso(x.end):'chưa được chia giờ'}${x.b.dl?' · hạn '+x.b.dl:''}</span></div><div class="gt">${x.end?`<div class="gb" style="left:${pc(st)}%;width:${Math.max(1,pc(x.end)-pc(st))}%;background:${col}"></div>`:''}${x.b.dl?`<div class="gd" style="left:${pc(day(x.b.dl))}%"></div>`:''}</div></div>`}).join('')+'<div class="m">Thanh màu là thời gian học dự kiến: xanh lá kịp hạn, đỏ trễ, xanh dương đang chờ cuốn trước. Vạch đen là deadline. Mép trái là ngày bắt đầu sớm nhất.</div></div>'}
+const gRange=()=>localStorage.getItem('grange')||'3';
+function setRange(v){localStorage.setItem('grange',v);draw()}
+const gOpen={wait:false,end:false};
+function gInfo(x){const t=day(iso(new Date())),dl=x.b.dl?day(x.b.dl):null,L=S.log.filter(l=>!l.x&&l.b==x.b.id).map(l=>l.d).sort()[0];
+ const bg=day(L&&L<begin(x.b)?L:begin(x.b)),st=x.prev&&x.from?x.from:bg,p=Math.min(1,x.d/x.b.total),late=x.act&&dl?(x.end?Math.ceil((x.end-dl)/864e5):t>dl?Math.ceil((t-dl)/864e5):0):0;
+ const should=x.act&&dl&&!x.prev&&t>bg&&dl>bg?Math.min(1,(t-bg)/(dl-bg)):0;
+ const grp=!x.act?'end':x.prev||bg>t||!+x.b.pri?'wait':'run';
+ const tag=!x.act?'đã xong':late>0?'trễ '+late+' ngày':!+x.b.pri?'tạm dừng':!x.end?'chưa được chia giờ':x.prev?'chờ '+esc(x.prev.b.name):bg>t?'bắt đầu '+iso(bg):dl?'kịp hạn':'đang học';
+ const prog='đã học '+Math.round(p*100)+'%'+(should-p>=0.01?' (nhịp đều tới hạn: '+Math.round(should*100)+'%)':'');
+ return{x,t,dl,st,p,late,grp,tag,prog,col:late>0?'var(--bad)':x.prev?'#5b8fd6':'#2f9e6e',when:[x.act&&x.end?'xong khoảng '+iso(x.end):'',x.b.dl?'hạn '+x.b.dl:''].filter(Boolean).join(' · ')}}
+function gantt(p){if(!p.r.length)return'';
+ const I=p.r.filter(x=>x.b.total>0).map(gInfo).sort((a,b)=>(b.late>0)-(a.late>0)||(a.dl?+a.dl:9e15)-(b.dl?+b.dl:9e15));
+ const t=day(iso(new Date())),R=gRange(),start=day(first()),plus=n=>{const d=new Date(t);d.setDate(d.getDate()+n);return d};
+ let from=R=='all'?new Date(Math.min(start,...I.filter(i=>i.x.act).map(i=>+i.st))):new Date(Math.max(start,plus(-14))),to;
+ if(R=='all'){const ends=I.flatMap(i=>[i.x.end,i.dl]).filter(Boolean).map(Number);to=new Date(Math.max(...ends,+from+14*864e5))}
+ else{to=new Date(from);to.setMonth(to.getMonth()+(+R))}
+ const span=to-from,pc=d=>(d-from)/span*100,cl=v=>Math.max(0,Math.min(100,v)),inR=d=>d>=from&&d<=to;
+ const step=R!='all'?1:span>4*365*864e5?12:span>365*864e5?3:1,ticks=[];
+ for(let d=new Date(from.getFullYear(),from.getMonth()+1,1);d<to;d.setMonth(d.getMonth()+1)){if(d.getMonth()%step||pc(d)>95)continue;
+  const lab=step==12?d.getFullYear():step==3?'Q'+(d.getMonth()/3+1)+'/'+String(d.getFullYear()).slice(2):(d.getMonth()+1)+'/'+String(d.getFullYear()).slice(2);
+  ticks.push(`<span class="gk" style="left:${pc(d)}%">${lab}</span>`)}
+ const seg=(a,b,col,p)=>{const l=cl(pc(a)),w=Math.max(.6,cl(pc(b))-l),box=(n,c)=>`<div class="${c}" style="left:${l}%;width:${n}%;background:${col}"></div>`;return b>from&&a<to?box(w,'gb gl')+(p>0?box(w*p,'gb gf'):''):''};
+ const row=i=>{const x=i.x,head=`<div class="gn">${esc(x.b.name)} <span class="${i.late>0?'bad':'m'}">${i.tag}</span> <span class="m">· ${i.prog}${i.when?' · '+i.when:''}${x.end&&x.act&&i.st>to?' · nằm ngoài khung đang xem →':x.act&&x.end>to?' →':''}</span></div>`;
+  let bar='';if(!x.act)bar='';else if(x.end){bar=seg(i.st,new Date(Math.max(x.end,+i.st+864e5)),i.col,i.p)}
+  return`<div class="gr">${head}${x.act?`<div class="gt">${bar}${inR(t)?`<div class="gnow" style="left:${pc(t)}%"></div>`:''}${i.dl&&inR(i.dl)?`<div class="gd" style="left:${pc(i.dl)}%"></div>`:''}</div>`:''}</div>`};
+ const card=i=>`<div class="gc"><div class="gn"><b>${esc(i.x.b.name)}</b> <span class="tag" style="background:${i.x.act?i.col:'#777'}">${i.tag}</span></div><div class="bar"><i style="width:${Math.round(i.p*100)}%"></i><b>${Math.round(i.p*100)}%</b></div><div class="m">${[i.prog,i.when].filter(Boolean).join(' · ')}</div></div>`;
+ const groups=(fn,axis)=>[['run','Đang học'],['wait','Đang chờ'],['end','Đã xong']].map(([k,n])=>{const L=I.filter(i=>i.grp==k);if(!L.length)return'';
+  const body=(k!='end'&&axis?axis:'')+L.map(fn).join('');
+  return k=='run'?`<h3>${n} (${L.length})</h3>${body}`:`<details data-k="${k}" ${gOpen[k]?'open':''} ontoggle="gOpen['${k}']=this.open"><summary><b>${n} (${L.length})</b></summary>${body}</details>`}).join('');
+ return`<h2>Dòng thời gian</h2><div class="gantt gwide"><div class="gsel">${[['3','3 tháng'],['12','1 năm'],['all','Tất cả']].map(([v,l])=>`<button class="${R==v?'on':''}" onclick="setRange('${v}')">${l}</button>`).join('')}</div>`
+  +groups(row,`<div class="gax">${ticks.join('')}</div>`)
+  +'<div class="m">Thanh nhạt là thời gian dự kiến, phần đậm là tỷ lệ đã học. Xanh lá kịp hạn, đỏ trễ, xanh dương chờ cuốn trước. Vạch cam nét đứt là hôm nay, vạch đen là deadline.</div></div>'
+  +`<div class="gantt gnarrow">${groups(card)}</div>`}
 function byGroup(p){if(!(S.groups||[]).length)return'';const rows=[...S.groups,''].map(g=>{const R=p.r.filter(x=>(x.b.g||'')==g);if(!R.length)return null;
  const tot=sum(R,x=>x.b.total*x.b.hpu*(ratio(x.b,'h')+ratio(x.b,'t')+ratio(x.b,'o'))),dn=tot-sum(R,x=>x.h),pc=Math.round(dn/tot*100),ends=R.filter(x=>x.act&&x.end).map(x=>+x.end),late=R.filter(x=>/Trễ/.test(x.st)).length;
  return[esc(g||'(chưa có nhóm)'),R.map(x=>esc(x.b.name)).join('<br>'),`<div class="bar"><i style="width:${pc}%"></i><b>${pc}%</b></div>`,f(sum(R,x=>x.h)),ends.length?iso(new Date(Math.max(...ends))):'xong',late?bad(late+' trễ'):'ổn']}).filter(Boolean);
@@ -252,7 +280,7 @@ function ring(){if(!('Notification' in window)||Notification.permission!='grante
  daySlots(iso(n)).forEach(s=>{const b=book(s.b),k=iso(n)+' '+s.s;if(!b||!started(b)||s.d!=D[n.getDay()]||m<mins(s.s)||m>=mins(s.s)+5||localStorage.getItem('rang')==k)return;localStorage.setItem('rang',k);
   const x=new Notification(s.s+'–'+s.e+': ['+KL[tgt(s).k]+'] '+b.name,{body:'Đến giờ học rồi',icon:'icon.png',requireInteraction:true});x.onclick=()=>{window.focus();tab='Bây giờ';draw();x.close()}})}
 function allow(){if(!('Notification' in window))return alert('Máy này không hỗ trợ thông báo ở đây');Notification.requestPermission().then(p=>{if(p=='granted'){new Notification('Đã bật nhắc giờ',{body:'Giữ app mở, thu nhỏ cũng được'});ring()}else alert('Thông báo đang bị chặn, hãy cho phép trong cài đặt trang của trình duyệt')})}
-const VER='v3.13';
+const VER='v3.14';
 const khac2=V['Khác'];V['Khác']=()=>'<div class="m">Phiên bản app: <b>'+VER+'</b></div><h2>Thông báo trên máy này</h2><p><button onclick="allow()">Bật thông báo</button></p>'+khac2();
 if(typeof window!='undefined')setInterval(ring,20000);
 V['Hướng dẫn']=()=>{const d=(t,b,o)=>`<details class="row" ${o?'open':''} style="display:block"><summary><b>${t}</b></summary>${b}</details>`;return'<h2>Hướng dẫn dùng</h2>'+

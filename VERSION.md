@@ -18,3 +18,4 @@
 - v3.11: giờ học thật nhập theo phút hoặc giờ.
 - v3.12: thanh chọn nhiều ô hiện đúng loại khung đang có.
 - v3.13: khung đã qua và tab Bây giờ cũng hiện đúng loại việc; không lặp page giữa hai khung trong ngày.
+- v3.14: dòng thời gian có chọn 3 tháng/1 năm/Tất cả, tỷ lệ đã học, vạch hôm nay, sắp sách trễ lên đầu, nhóm Đang học/Đang chờ/Đã xong, thẻ cho màn hình hẹp.
