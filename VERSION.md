@@ -1,4 +1,4 @@
-# Planner học tập v3.10
+# Planner học tập v3.12
 
 - Loại khung: Điện thoại, Máy tính, Tool; mỗi khung chọn 1, 2 hoặc cả 3.
 - Sách: thực hành chọn dùng tool hoặc không.
@@ -15,3 +15,5 @@
 - v3.8: khung giờ ưu tiên cho từng sách, từng loại việc.
 - v3.9: rê chuột vào khung trên Lịch thấy dự kiến học/ôn/thực hành unit nào.
 - v3.10: dự kiến không lặp unit; khung chưa thực hành/ôn được hiện đúng là lý thuyết theo từng tuần.
+- v3.11: giờ học thật nhập theo phút hoặc giờ.
+- v3.12: thanh chọn nhiều ô hiện đúng loại khung đang có.
