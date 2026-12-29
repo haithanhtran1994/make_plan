@@ -19,3 +19,4 @@
 - v3.12: thanh chọn nhiều ô hiện đúng loại khung đang có.
 - v3.13: khung đã qua và tab Bây giờ cũng hiện đúng loại việc; không lặp page giữa hai khung trong ngày.
 - v3.14: dòng thời gian có chọn 3 tháng/1 năm/Tất cả, tỷ lệ đã học, vạch hôm nay, sắp sách trễ lên đầu, nhóm Đang học/Đang chờ/Đã xong, thẻ cho màn hình hẹp.
+- v3.15: ghi bù khung đã qua ngay trên Lịch; danh sách Chưa ghi 7 ngày ở Bây giờ; popup hiện đã học phần nào, bao lâu, và dự kiến của ngày cũ.
