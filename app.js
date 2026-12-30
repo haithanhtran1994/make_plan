@@ -59,6 +59,7 @@ function migrate(){if(S.v==3)return;const key='planner_v'+(S.v||1);if(!localStor
  const T=S.tool||[];S.slots=S.slots.map(o=>{const s={...o,t:o.t=='Điện thoại'?'p':o.t=='Công ty (tool)'||o.t=='Máy tính'&&T.includes(o.d)?'ct':'c'};fix(s);return s});delete S.tool;S.v=3}
 function parts(b){const ds=done(b),o={};for(const k of ['h','t','o']){const r=ratio(b,k);o[k]=r>0?Math.max(0,b.total-(k=='h'?ds:kdone(b,k)))*b.hpu*r:0}return o}
 const stu=x=>{const q=pool(x.b,main(x.b));return x.W[q]&&x.b.hpu?x.A[q]*(x.hs/x.W[q])/(x.b.hpu*rr(x.b,main(x.b))):0};
+const asked=b=>(+b.hw||0)*(b.hu=='d'?7:1);
 function plan(only){
  const start=day(first()),Z=()=>({p:0,t:0,c:0}),tot=o=>o.p+o.t+o.c;
  const SUB=['p','c','t','pc','pt','ct','pct'],CP=Object.fromEntries(SUB.map(Q=>[Q,sum(S.slots.filter(s=>[...Q].some(q=>s.t.includes(q))),hrs)*S.eff])),cap=CP.pct;
@@ -67,11 +68,17 @@ function plan(only){
  r.forEach(x=>x.prev=x.act?up(x):undefined);
  const chains=r.filter(x=>x.act&&!x.prev).map(h=>{const c=[h];for(let n;(n=r.find(x=>x.act&&x.prev==c[c.length-1]&&!c.includes(x)));)c.push(n);return c});
  const H=chains.map(c=>{const h=c[0];h.N=Z();h.T=Z();POOLS.forEach(q=>{c.forEach(x=>{h.T[q]+=x.W[q];if(x.b.dl&&h.b.pri&&h.T[q])h.N[q]=Math.max(h.N[q],h.T[q]/weeksLeft(h.bs,day(x.b.dl),q))})});return h});
- const share=(q,cp)=>{const L=H.filter(h=>h.T[q]>0&&h.b.pri),need=sum(L,h=>h.N[q]),pri=sum(L,h=>+h.b.pri);L.forEach(h=>{const p=+h.b.pri;h.A[q]=cp<=1e-9?0:S.mode=='Theo ưu tiên'?cp*p/pri:need>=cp?cp*h.N[q]/need:h.N[q]+(cp-need)*p/pri})};
- const R=Z(),live_=H.filter(h=>h.b.pri),fill=(w,lim)=>{const on=new Set(POOLS.filter(q=>w[q]>0));for(let k=0;on.size&&k<9;k++){let d=Infinity;const act=Q=>[...Q].filter(q=>on.has(q));
+ const share=(q,cp)=>{const L=H.filter(h=>h.T[q]>0&&h.b.pri&&!asked(h.b)),need=sum(L,h=>h.N[q]),pri=sum(L,h=>+h.b.pri);L.forEach(h=>{const p=+h.b.pri;h.A[q]=cp<=1e-9?0:S.mode=='Theo ưu tiên'?cp*p/pri:need>=cp?cp*h.N[q]/need:h.N[q]+(cp-need)*p/pri})};
+ const R=Z(),live_=H.filter(h=>h.b.pri&&!asked(h.b)),set=H.filter(h=>h.b.pri&&asked(h.b)&&tot(h.T)>0),G=new Map(set.map(h=>[h,Z()])),fill=(w,lim)=>{const on=new Set(POOLS.filter(q=>w[q]>0));for(let k=0;on.size&&k<9;k++){let d=Infinity;const act=Q=>[...Q].filter(q=>on.has(q));
    SUB.forEach(Q=>{const a=act(Q);if(a.length)d=Math.min(d,(CP[Q]-sum([...Q],q=>R[q]))/sum(a,q=>w[q]))});on.forEach(q=>{if(lim)d=Math.min(d,(lim[q]-R[q])/w[q])});d=Math.max(0,d);on.forEach(q=>R[q]+=d*w[q]);
    SUB.forEach(Q=>{if(CP[Q]-sum([...Q],q=>R[q])<1e-7)act(Q).forEach(q=>on.delete(q))});if(lim)[...on].forEach(q=>{if(lim[q]-R[q]<1e-7)on.delete(q)})}};
- const N=Z(),T=Z();POOLS.forEach(q=>{N[q]=sum(live_,h=>h.N[q]);T[q]=sum(live_,h=>h.T[q])});fill(N,N);fill(T);POOLS.forEach(q=>share(q,R[q]));H.forEach(h=>POOLS.forEach(q=>{if(!(h.A[q]>1e-3))h.A[q]=0}));
+ const room=q=>SUB.every(Q=>!Q.includes(q)||CP[Q]-sum([...Q],x=>R[x])>1e-7),give=(h,q,v)=>{SUB.forEach(Q=>{if(Q.includes(q))v=Math.min(v,CP[Q]-sum([...Q],x=>R[x]))});if(v>0){R[q]+=v;G.get(h)[q]+=v}};
+ // the hours typed for a book, shared out in small steps; a higher priority fills faster
+ for(let i=0;i<600;i++)set.forEach(h=>POOLS.forEach(q=>{const want=asked(h.b)*h.T[q]/tot(h.T),left=want-G.get(h)[q];if(left>1e-9&&room(q))give(h,q,Math.min(left,want*+h.b.pri/1500))}));
+ const fixed={...R},N=Z(),T=Z();POOLS.forEach(q=>{N[q]=sum(live_,h=>h.N[q]);T[q]=sum(live_,h=>h.T[q])});fill(N,{p:fixed.p+N.p,t:fixed.t+N.t,c:fixed.c+N.c});fill(T);POOLS.forEach(q=>share(q,R[q]-fixed[q]));
+ // time still free goes to the books with typed hours, by priority
+ for(let i=0;i<600;i++)set.forEach(h=>POOLS.forEach(q=>{if(h.T[q]>0&&room(q))give(h,q,CP.pct*+h.b.pri/3000)}));
+ set.forEach(h=>POOLS.forEach(q=>h.A[q]=G.get(h)[q]));H.forEach(h=>POOLS.forEach(q=>{if(!(h.A[q]>1e-3))h.A[q]=0}));
  r.forEach(x=>{x.got=sum(S.slots.filter(s=>s.b==x.b.id),hrs);x.alloc=0;x.need=0;x.cn=0;x.rate=0;x.end=x.from=null;x.st=x.act?'Chưa được chia giờ':'Xong';if(!x.act||x.prev)x.A=Z()});
  chains.forEach(c=>{const h=c[0],cum=Z(),A=h.A;let from=start;c.forEach((x,i)=>{POOLS.forEach(q=>cum[q]+=x.W[q]);
   const miss=POOLS.filter(q=>cum[q]>0&&!A[q]);
@@ -135,7 +142,7 @@ function del(id){S.log.find(l=>l.id==id).x=1;save();draw()}
 function calc(o){const b={...o,hpu:HPU(o)},left=Math.max(0,b.total-done(b)),Pp=parts(b),h=Pp.h+Pp.t+Pp.o;if(!h)return'Đã xong.';
  const t=iso(new Date()),P=plan().r.find(x=>x.b.id==o.id),wait=P&&P.prev&&P.prev.end&&P.prev.end>day(t)?P.prev:null,from=wait?new Date(Math.max(wait.end,day(begin(o)))):day(begin(o)),w=(+o.hw||0)*(o.hu=='d'?7:1),wk=b.dl?h/weeksLeft(from,day(b.dl)):0;
  let r=(wait?`Học sau ${esc(wait.b.name)}, dự kiến bắt đầu <b>${iso(from)}</b>. `:'')+`Còn ${f(left)} ${esc(b.unit)} × ${dur(o,b.hpu*ratio(o,main(o)))}${o.hpu>0?'':MEAS(o)?' (chưa đặt, lấy tốc độ từ nhật ký)':' (tự ước)'} = ${f(h)} giờ học${Pp.t||Pp.o?' (lý thuyết '+f(Pp.h)+', thực hành '+f(Pp.t)+', ôn '+f(Pp.o)+')':''}. `;
- if(w){const end=advance(from,h/w);r+=`Với ${f(w)} giờ học/tuần (${f(w/7)} giờ học/ngày) thì xong khoảng <b>${iso(end)}</b>`+(b.dl?(end<=day(b.dl)?', kịp deadline. ':`, <span class="bad">trễ ${Math.ceil((end-day(b.dl))/6048e5)} tuần</span> so với deadline. `):'. ')}
+ if(w){r+=`Tự xếp sách sẽ xếp ${f(w)} giờ/tuần cho cuốn này nếu đủ giờ. `;const end=advance(from,h/w);r+=`Với ${f(w)} giờ học/tuần (${f(w/7)} giờ học/ngày) thì xong khoảng <b>${iso(end)}</b>`+(b.dl?(end<=day(b.dl)?', kịp deadline. ':`, <span class="bad">trễ ${Math.ceil((end-day(b.dl))/6048e5)} tuần</span> so với deadline. `):'. ')}
  if(b.dl)r+=`Để kịp ${b.dl} cần <b>${f(wk)} giờ học/tuần</b> (${f(wk/7)} giờ học/ngày). `;
  if(!w&&!b.dl)r+='Nhập giờ thực tế hoặc deadline để xem kết quả. ';
  return r+`Mọi số ở đây là giờ học thật, tính riêng từng cuốn. Giờ lịch = giờ học ÷ ${S.eff}.`}
@@ -226,7 +233,8 @@ function applyCells(keys,mode){const by={};keys.forEach(k=>{const[d,m]=k.split('
   out.forEach(o=>delete o.src);S.slots=S.slots.filter(s=>s.d!=d).concat(out)}
  picked.clear();anchor=pick=pickPast=null;save(1);draw()}
 function tap(d,m){if(!anchor){anchor={d,m};return draw()}applyCells(rect(anchor,{d,m}),brush)}
-function warn(){const p=plan(),left=sum(p.r,x=>x.h);
+function warn(){return warn0()+shortage()}
+function warn0(){const p=plan(),left=sum(p.r,x=>x.h);
  const late=p.r.filter(x=>x.act&&x.b.dl&&x.b.pri&&(!x.end||x.end>day(x.b.dl))),est=p.r.filter(x=>x.act&&!(S.books.find(b=>b.id==x.b.id).hpu>0)),run=p.r.filter(x=>x.act&&x.b.pri),stuck=run.filter(x=>!x.end),nw=S.slots.filter(wrong).length,wait=S.books.filter(b=>b.total>0&&!started(b)),none=p.r.filter(x=>x.act&&x.b.pri&&!x.prev&&started(x.b)&&!S.slots.some(s=>s.b==x.b.id));
  return`<div class="row" style="display:block"><b>${!left?'Đã xong hết':!p.cap?'Chưa có khung giờ học':stuck.length?'Chưa đủ loại khung để xong tất cả':!run.length?'Mọi sách đang tạm dừng':'Xong tất cả khoảng '+iso(new Date(Math.max(...run.map(x=>+x.end))))}</b>${nw?`<div class="bad">${nw} khung trên Lịch đang sai loại. Vào Lịch bấm Tự xếp sách.</div>`:''}${none.map(x=>`<div class="bad">${esc(x.b.name)} chưa có khung trên Lịch. Bấm Tự xếp sách.</div>`).join('')}${wait.map(b=>`<div class="m">${esc(b.name)} bắt đầu từ ${BS(b)}.</div>`).join('')}${stuck.map(x=>`<div class="bad">${esc(x.b.name)}: ${x.st}</div>`).join('')}${late.filter(x=>x.end).map(x=>`<div class="bad">Không kịp: ${esc(x.b.name)} (hạn ${x.b.dl}), dự kiến xong ${iso(x.end)}.</div>`).join('')}${!late.length&&p.r.some(x=>x.need)?'<div>Kịp mọi deadline.</div>':''}${est.length?`<div class="m">${est.length} sách đang dùng giờ/đơn vị tự ước (từ nhật ký, chưa có thì 2 giờ).</div>`:''}</div>`}
 const k0=V['Kế hoạch'];V['Kế hoạch']=()=>warn()+k0();
@@ -287,6 +295,31 @@ function together(out){const runs=[];out.forEach(o=>{const r=runs[runs.length-1]
   const moved=p=>p.reduce((n,g,i)=>n+p.slice(i+1).filter(h=>books.indexOf(h[0].b)<books.indexOf(g[0].b)).length+(g[0].b?0:100*(p.length-1-i)),0);
   for(const p of perms(groups).sort((x,y)=>moved(x)-moved(y))){const res=lay(p);if(res){res.forEach((o,i)=>o.id=run[i]?run[i].id:++id);return res}}
   return run})}
+function daily(want,free,inWin,put){const days=WEEK.filter(d=>free.some(s=>s.d==d&&s.n));if(!days.length)return;
+ const cap=d=>sum(free.filter(s=>s.d==d),s=>s.n),ids=[...new Set(want.map(x=>x.b.id))],books=ids.map(id=>{const W=want.filter(x=>x.b.id==id),b=W[0].b;return{b,W,u:sum(W,x=>x.n),day:b.hu=='d'&&asked(b)>0,T:{}}});
+ // a per-day book that is just short of one unit a day borrows from the largest book, so that no day lacks it
+ books.filter(B=>B.day&&B.u>=days.length*.6).forEach(B=>{while(B.u<days.length){const D=books.filter(x=>x!=B&&x.u>days.length).sort((x,y)=>y.u-x.u)[0];if(!D)break;[...D.W].sort((x,y)=>y.n-x.n)[0].n--;D.u--;[...B.W].sort((x,y)=>y.n-x.n)[0].n++;B.u++}});
+ // whole 15-minute units per day; the spare ones rotate between days
+ const spread=(B,i,weight)=>{const tw=sum(days,weight);let acc=((i*3)%7)/7,given=0;days.forEach((d,j)=>{acc+=tw?B.u*weight(d)/tw:0;const v=j==days.length-1?B.u-given:Math.floor(acc+1e-9)-Math.floor(((i*3)%7)/7)-given;B.T[d]=Math.max(0,v);given+=B.T[d]})};
+ books.forEach((B,i)=>{if(B.day)spread(B,i,()=>1)});
+ const rest={};days.forEach(d=>rest[d]=Math.max(0,cap(d)-sum(books.filter(B=>B.day),B=>B.T[d])));
+ books.forEach((B,i)=>{if(!B.day)spread(B,i,d=>rest[d])});
+ // an over-full day: trim the largest share first (low priority sooner) and keep every book in the day
+ days.forEach(d=>{let over=sum(books,B=>B.T[d])-cap(d);while(over>0){const B=books.filter(B=>B.T[d]>1).sort((x,y)=>y.T[d]*(6-(+y.b.pri||1))-x.T[d]*(6-(+x.b.pri||1)))[0];if(!B)break;B.T[d]--;over--}});
+ const rare=B=>Math.min(...B.W.map(x=>sum(free.filter(s=>fits(x.b,x.k,s)),s=>s.n)));
+ days.forEach(d=>{[...books].sort((x,y)=>rare(x)-rare(y)||+y.b.pri-+x.b.pri).forEach(B=>{let need=B.T[d];
+   while(need>0){const can=x=>x.n>0&&free.some(s=>s.d==d&&s.n&&fits(x.b,x.k,s));const x=B.W.filter(can).sort((p,q)=>(q.k=='t')-(p.k=='t')||q.n-p.n)[0];if(!x)break;
+    const s=free.filter(s=>s.d==d&&s.n&&fits(x.b,x.k,s)).sort((a,b)=>(x.pf?inWin(x,b)-inWin(x,a):0)||a.t.length-b.t.length||Math.min(b.n,need)-Math.min(a.n,need)||a.a-b.a)[0];
+    const n=Math.min(s.n,need,x.n);need-=n;x.n-=n;x.days.push(d);put(s,n,x.b.id,x.k)}})})}
+// what was typed against what the calendar really holds
+function shortage(){const cap=sum(S.slots,hrs)*S.eff,days=WEEK.filter(d=>S.slots.some(s=>s.d==d)),P=plan(1).r;
+ const L=P.filter(x=>x.act&&!x.prev&&+x.b.pri&&asked(x.b)>0).map(x=>x.b);if(!L.length||!days.length)return'';
+ const total=sum(L,asked),rows=L.flatMap(b=>{const mine=S.slots.filter(s=>s.b==b.id),got=sum(mine,hrs)*S.eff,miss=days.filter(d=>!mine.some(s=>s.d==d)),low=got<asked(b)-.25,daily_=b.hu=='d';
+  if(!low&&!(daily_&&miss.length))return[];const per=daily_?'ngày':'tuần';
+  return[`<div><b>${esc(b.name)}</b> (ưu tiên ${b.pri}): đặt ${f(+b.hw)} giờ/${per}, lịch đang có ${f(daily_?got/7:got)} giờ/${per}${daily_&&miss.length?', không có ngày '+miss.join(', '):''}.</div>`]});
+ if(!rows.length&&total<=cap+.25)return'';
+ return`<div class="row" style="display:block"><b class="bad">⚠ Chưa xếp đủ giờ bạn đặt</b><div>Tổng bạn đặt <b>${f(total)}</b> giờ học thật/tuần, cả lịch có <b>${f(cap)}</b> giờ${total>cap+.25?` (thiếu ${f(total-cap)} giờ)`:''}.</div>${rows.join('')}<div class="m">Muốn đủ: giảm "Giờ học thật" của sách nào đó trong tab Sách hoặc thêm khung trên Lịch, rồi bấm Tự xếp sách. Đã sửa giờ mà chưa bấm thì lịch vẫn là bản cũ.</div></div>`}
+const lich318=V['Lịch'];V['Lịch']=()=>shortage()+lich318();
 auto=function(){if(!confirm('Xếp lại sách cho toàn bộ lịch tuần? Khung có thể bị cắt nhỏ.'))return;
  const want=[];plan(1).r.filter(x=>x.alloc&&x.h>0).forEach(x=>['h','t','o'].forEach(k=>{const q=pool(x.b,k);if(x.P[k]>0&&x.A[q]>0)want.push({b:x.b,k,q0:q,q:x.A[q]/S.eff*4*x.P[k]/x.W[q],days:[]})}));
  const nb=sum(S.slots,hrs)*4,target=Math.min(nb,Math.round(sum(want,x=>x.q)));want.forEach(x=>x.n=Math.floor(x.q+1e-9));let extra=target-sum(want,x=>x.n);[...want].sort((a,b)=>(b.q-b.n)-(a.q-a.n)).forEach(x=>{if(extra>0){x.n++;extra--}});
@@ -303,6 +336,7 @@ auto=function(){if(!confirm('Xếp lại sách cho toàn bộ lịch tuần? Khu
    const score=s=>gap(x,s.d)*1000+Math.min(s.n,size)*100+room(s.d)-s.t.length*1500;
    const s=free.filter(ok).sort((a,b)=>score(b)-score(a))[0];if(!s)continue;
    let n=Math.min(s.n,Math.max(2,size));if(s.n-n<2)n=s.n;x.n-=n;x.days.push(s.d);put(s,n,x.b.id,x.k);more=true}}};
+ daily(want,free,inWin,put);
  const room_=x=>sum(free.filter(s=>fits(x.b,x.k,s)&&inWin(x,s)),s=>s.n);
  place(want.filter(x=>x.pf).sort((a,b)=>room_(a)-room_(b)||b.n-a.n),inWin);
  const wide=q=>sum(free.filter(s=>s.t.includes(q)),s=>s.n),order=[...POOLS].sort((a,b)=>wide(a)-wide(b));
@@ -312,7 +346,7 @@ function ring(){if(!('Notification' in window)||Notification.permission!='grante
  daySlots(iso(n)).forEach(s=>{const b=book(s.b),k=iso(n)+' '+s.s;if(!b||!started(b)||s.d!=D[n.getDay()]||m<mins(s.s)||m>=mins(s.s)+5||localStorage.getItem('rang')==k)return;localStorage.setItem('rang',k);
   const x=new Notification(s.s+'–'+s.e+': ['+KL[tgt(s).k]+'] '+b.name,{body:'Đến giờ học rồi',icon:'icon.png',requireInteraction:true});x.onclick=()=>{window.focus();tab='Bây giờ';draw();x.close()}})}
 function allow(){if(!('Notification' in window))return alert('Máy này không hỗ trợ thông báo ở đây');Notification.requestPermission().then(p=>{if(p=='granted'){new Notification('Đã bật nhắc giờ',{body:'Giữ app mở, thu nhỏ cũng được'});ring()}else alert('Thông báo đang bị chặn, hãy cho phép trong cài đặt trang của trình duyệt')})}
-const VER='v3.17';
+const VER='v3.18';
 const khac2=V['Khác'];V['Khác']=()=>'<div class="m">Phiên bản app: <b>'+VER+'</b></div><h2>Thông báo trên máy này</h2><p><button onclick="allow()">Bật thông báo</button></p>'+khac2();
 if(typeof window!='undefined')setInterval(ring,20000);
 V['Hướng dẫn']=()=>{const d=(t,b,o)=>`<details class="row" ${o?'open':''} style="display:block"><summary><b>${t}</b></summary>${b}</details>`;return'<h2>Hướng dẫn dùng</h2>'+

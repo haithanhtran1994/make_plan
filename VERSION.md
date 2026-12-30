@@ -22,3 +22,4 @@
 - v3.15: ghi bù khung đã qua ngay trên Lịch; danh sách Chưa ghi 7 ngày ở Bây giờ; popup hiện đã học phần nào, bao lâu, và dự kiến của ngày cũ.
 - v3.16: luôn dùng thời gian bạn đặt; cảnh báo sách lệch thực tế trên 20%; sửa lịch/sách không đổi quá khứ.
 - v3.17: Tự xếp sách giữ các phần của cùng một sách liền nhau trong một khoảng giờ liên tục (ôn, lý thuyết, thực hành).
+- v3.18: Tự xếp sách dùng Giờ học thật và ưu tiên; mỗi ngày xếp nhiều sách nhất có thể; báo khi không đủ giờ.
