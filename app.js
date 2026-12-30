@@ -273,11 +273,25 @@ function mouseSelect(){const cell=e=>e.target.closest?.('td[data-d]'),at=td=>({d
  addEventListener('click',e=>{if(mute&&cell(e)){e.stopPropagation();e.preventDefault()}mute=false},true);
  addEventListener('keydown',e=>{if(e.key=='Escape'&&(picked.size||anchor)){picked.clear();anchor=null;draw()}})}
 V['Lịch']=()=>grid()+check()+byDay();
+// inside one unbroken stretch of time keep all work of a book together: review, then theory, then practice
+function together(out){const runs=[];out.forEach(o=>{const r=runs[runs.length-1],p=r&&r[r.length-1];if(p&&p.d==o.d&&p.e==o.s)r.push(o);else runs.push([o])});
+ const perms=L=>L.length<2?[L]:L.flatMap((x,i)=>perms([...L.slice(0,i),...L.slice(i+1)]).map(p=>[x,...p])),rank={o:0,h:1,t:2};let id=Math.max(Date.now(),...out.map(o=>o.id))+1;
+ const inWin=(pf,d,a,z)=>inDays(pf,d)&&a>=pf.a-15&&z<=pf.z+15;
+ return runs.flatMap(run=>{const items=[];run.forEach(o=>{const k=kk(o),n=mins(o.e)-mins(o.s),x=items.find(x=>x.b==o.b&&x.k==k),pf=o.b?prefOf(book(o.b),k):null,w=!!pf&&inWin(pf,o.d,mins(o.s),mins(o.e));
+   if(x){x.n+=n;x.w=x.w&&w}else items.push({b:o.b,k,n,pf,w})});
+  const books=[...new Set(items.map(x=>x.b))],groups=books.map(b=>items.filter(x=>x.b==b).sort((x,y)=>rank[x.k]-rank[y.k]));if(books.length>6)return run;
+  const lay=G=>{let a=mins(run[0].s);const res=[];for(const x of G.flat()){const z=a+x.n;if(x.w&&!inWin(x.pf,run[0].d,a,z))return null;
+     for(const s of run){const from=Math.max(a,mins(s.s)),to=Math.min(z,mins(s.e));if(to<=from)continue;if(x.b&&!fits(book(x.b),x.k,s))return null;
+      const p=res[res.length-1];if(p&&p.b==x.b&&kk(p)==x.k&&p.t==s.t)p.e=hm(to);else{const o={id:0,d:s.d,t:s.t,s:hm(from),e:hm(to),b:x.b};if(x.k!='h')o.k=x.k;res.push(o)}}a=z}return res};
+  // empty time goes last; otherwise change the original order of the books as little as possible
+  const moved=p=>p.reduce((n,g,i)=>n+p.slice(i+1).filter(h=>books.indexOf(h[0].b)<books.indexOf(g[0].b)).length+(g[0].b?0:100*(p.length-1-i)),0);
+  for(const p of perms(groups).sort((x,y)=>moved(x)-moved(y))){const res=lay(p);if(res){res.forEach((o,i)=>o.id=run[i]?run[i].id:++id);return res}}
+  return run})}
 auto=function(){if(!confirm('Xếp lại sách cho toàn bộ lịch tuần? Khung có thể bị cắt nhỏ.'))return;
  const want=[];plan(1).r.filter(x=>x.alloc&&x.h>0).forEach(x=>['h','t','o'].forEach(k=>{const q=pool(x.b,k);if(x.P[k]>0&&x.A[q]>0)want.push({b:x.b,k,q0:q,q:x.A[q]/S.eff*4*x.P[k]/x.W[q],days:[]})}));
  const nb=sum(S.slots,hrs)*4,target=Math.min(nb,Math.round(sum(want,x=>x.q)));want.forEach(x=>x.n=Math.floor(x.q+1e-9));let extra=target-sum(want,x=>x.n);[...want].sort((a,b)=>(b.q-b.n)-(a.q-a.n)).forEach(x=>{if(extra>0){x.n++;extra--}});
  want.forEach(x=>x.c=Math.min(6,Math.max(2,Math.ceil(x.n/7))));
- const free=S.slots.map(s=>({id:s.id,d:s.d,t:s.t,a:mins(s.s),n:Math.round(hrs(s)*4)})).filter(s=>s.n>0),out=[];let id=Date.now();
+ const free=S.slots.map(s=>({id:s.id,d:s.d,t:s.t,a:mins(s.s),n:Math.round(hrs(s)*4)})).filter(s=>s.n>0).sort((p,q)=>WEEK.indexOf(p.d)-WEEK.indexOf(q.d)||p.a-q.a).reduce((L,s)=>{const p=L[L.length-1];if(p&&p.d==s.d&&p.t==s.t&&p.a+p.n*15==s.a)p.n+=s.n;else L.push(s);return L},[]),out=[];let id=Date.now();
  const put=(s,n,b,k)=>{const o={id:s.id||++id,d:s.d,t:s.t,s:hm(s.a),e:hm(s.a+n*15),b};if(k&&k!='h')o.k=k;out.push(o);s.id=0;s.a+=n*15;s.n-=n};
  const gap=(x,d)=>Math.min(7,...x.days.map(e=>{const k=Math.abs(WEEK.indexOf(e)-WEEK.indexOf(d));return Math.min(k,7-k)}));
  want.forEach(x=>x.pf=prefOf(x.b,x.k));
@@ -293,12 +307,12 @@ auto=function(){if(!confirm('Xếp lại sách cho toàn bộ lịch tuần? Khu
  place(want.filter(x=>x.pf).sort((a,b)=>room_(a)-room_(b)||b.n-a.n),inWin);
  const wide=q=>sum(free.filter(s=>s.t.includes(q)),s=>s.n),order=[...POOLS].sort((a,b)=>wide(a)-wide(b));
  for(const q of order)place(want.filter(x=>x.q0==q).sort((a,b)=>b.n-a.n),()=>true);
- free.forEach(s=>{if(s.n)put(s,s.n,'','h')});out.sort((a,b)=>WEEK.indexOf(a.d)-WEEK.indexOf(b.d)||mins(a.s)-mins(b.s));S.slots=out.reduce((L,o)=>{const p=L[L.length-1];if(p&&p.d==o.d&&p.e==o.s&&p.t==o.t&&p.b==o.b&&kk(p)==kk(o))p.e=o.e;else L.push(o);return L},[]);pick=null;picked.clear();save(1);draw()};
+ free.forEach(s=>{if(s.n)put(s,s.n,'','h')});out.sort((a,b)=>WEEK.indexOf(a.d)-WEEK.indexOf(b.d)||mins(a.s)-mins(b.s));S.slots=together(out).reduce((L,o)=>{const p=L[L.length-1];if(p&&p.d==o.d&&p.e==o.s&&p.t==o.t&&p.b==o.b&&kk(p)==kk(o))p.e=o.e;else L.push(o);return L},[]);pick=null;picked.clear();save(1);draw()};
 function ring(){if(!('Notification' in window)||Notification.permission!='granted')return;const n=new Date(),m=n.getHours()*60+n.getMinutes();
  daySlots(iso(n)).forEach(s=>{const b=book(s.b),k=iso(n)+' '+s.s;if(!b||!started(b)||s.d!=D[n.getDay()]||m<mins(s.s)||m>=mins(s.s)+5||localStorage.getItem('rang')==k)return;localStorage.setItem('rang',k);
   const x=new Notification(s.s+'–'+s.e+': ['+KL[tgt(s).k]+'] '+b.name,{body:'Đến giờ học rồi',icon:'icon.png',requireInteraction:true});x.onclick=()=>{window.focus();tab='Bây giờ';draw();x.close()}})}
 function allow(){if(!('Notification' in window))return alert('Máy này không hỗ trợ thông báo ở đây');Notification.requestPermission().then(p=>{if(p=='granted'){new Notification('Đã bật nhắc giờ',{body:'Giữ app mở, thu nhỏ cũng được'});ring()}else alert('Thông báo đang bị chặn, hãy cho phép trong cài đặt trang của trình duyệt')})}
-const VER='v3.16';
+const VER='v3.17';
 const khac2=V['Khác'];V['Khác']=()=>'<div class="m">Phiên bản app: <b>'+VER+'</b></div><h2>Thông báo trên máy này</h2><p><button onclick="allow()">Bật thông báo</button></p>'+khac2();
 if(typeof window!='undefined')setInterval(ring,20000);
 V['Hướng dẫn']=()=>{const d=(t,b,o)=>`<details class="row" ${o?'open':''} style="display:block"><summary><b>${t}</b></summary>${b}</details>`;return'<h2>Hướng dẫn dùng</h2>'+
