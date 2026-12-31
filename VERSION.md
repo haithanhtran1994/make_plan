@@ -23,3 +23,4 @@
 - v3.16: luôn dùng thời gian bạn đặt; cảnh báo sách lệch thực tế trên 20%; sửa lịch/sách không đổi quá khứ.
 - v3.17: Tự xếp sách giữ các phần của cùng một sách liền nhau trong một khoảng giờ liên tục (ôn, lý thuyết, thực hành).
 - v3.18: Tự xếp sách dùng Giờ học thật và ưu tiên; mỗi ngày xếp nhiều sách nhất có thể; báo khi không đủ giờ.
+- v3.19: khung tối thiểu theo từng sách; khóa khung theo khoảng ngày; mỗi sách xuất hiện mỗi ngày, vắng thì báo lý do.

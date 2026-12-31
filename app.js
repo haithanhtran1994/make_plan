@@ -8,16 +8,16 @@ const offsOn=d=>(S.offs||[]).filter(o=>!o.x&&d>=o.from&&d<=o.to),m2=t=>+t.slice(
 function freeParts(s,d){let P=[[m2(s.s),m2(s.e)]];offsOn(d).forEach(o=>{const a=m2(o.s),z=m2(o.e);P=P.flatMap(([x,y])=>z<=x||a>=y?[[x,y]]:[[x,a],[z,y]].filter(([p,q])=>q>p))});return P}
 const hhmm=m=>String(m/60|0).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
 // S.hist[i] = calendar and books that were in force until hist[i].at
-function slotsOn(d){const w=D[day(d).getDay()],now_=S.slots.filter(s=>s.d==w),H=S.hist||[];if(!H.length||d>iso(new Date()))return now_;
+function slotsOn(d){const now_=resolved(S,d),H=S.hist||[];if(!H.length||d>iso(new Date()))return now_;
  const out=[],over=s=>out.some(o=>s.s<o.e&&o.s<s.e);let prev='';
- H.forEach(h=>{h.slots.filter(s=>s.d==w).forEach(s=>{const end=d+'T'+s.e;if(end>prev&&end<=h.at&&!over(s))out.push({...s,bk:h.books.find(b=>b.id==s.b)})});prev=h.at});
+ H.forEach(h=>{resolved(h,d).forEach(s=>{const end=d+'T'+s.e;if(end>prev&&end<=h.at&&!over(s))out.push({...s,bk:h.books.find(b=>b.id==s.b)})});prev=h.at});
  now_.forEach(s=>{if(d+'T'+s.e>prev&&!over(s))out.push(s)});return out.sort((a,b)=>a.s<b.s?-1:a.s>b.s?1:0)}
 const bookOf=s=>s.bk||book(s.b);
-const snapNow=()=>JSON.stringify({slots:S.slots,books:S.books});
+const snapNow=()=>JSON.stringify({slots:S.slots,books:S.books,alt:S.alt||[],locks:S.locks||[]});
 let lastCfg=null;
 // called on every change: remember what was in force until now
 function keepHist(){if(!lastCfg||snapNow()==lastCfg)return;const n=new Date(),m=n.getHours()*60+n.getMinutes(),at=iso(n)+'T'+hhmm(m-m%15),H=S.hist??=[],last=H[H.length-1];
- if(last&&at<=last.at)return;if(last&&JSON.stringify({slots:last.slots,books:last.books})==lastCfg)last.at=at;else H.push({at,...JSON.parse(lastCfg)});
+ if(last&&at<=last.at)return;if(last&&JSON.stringify({slots:last.slots,books:last.books,alt:last.alt,locks:last.locks})==lastCfg)last.at=at;else H.push({at,...JSON.parse(lastCfg)});
  while(H.length>1&&JSON.stringify(H).length>3e5)H.shift()}
 function daySlots(d){return slotsOn(d).flatMap(s=>{if(!offsOn(d).length)return[s];const P=freeParts(s,d);return P.length?[{...s,s:hhmm(P[0][0]),e:hhmm(P[P.length-1][1]),h:P.reduce((a,[x,y])=>a+y-x,0)/60}]:[]})}
 const lostOn=(d,q)=>{if(!offsOn(d).length)return 0;const w=D[day(d).getDay()];return S.slots.filter(s=>s.d==w&&(!q||s.t.includes(q))).reduce((a,s)=>a+(m2(s.e)-m2(s.s)-freeParts(s,d).reduce((t,[x,y])=>t+y-x,0))/60,0)};
@@ -90,7 +90,7 @@ function plan(only){
  return{r,cap,need:sum(H,h=>tot(h.N)),CP}
 }
 function roll(){let ch=0;S.slots.forEach(s=>{let b=book(s.b),k=0;if(!b||kk(s)!=main(b))return;while(b&&b.total>0&&done(b)>=b.total&&k++<50){const n=S.books.find(x=>x.after==b.id);if(!n)break;b=n;s.b=n.id;s.k=main(n);fix(s);ch=1}});if(ch)save(1)}
-function save(cfg){localStorage.setItem('dirty','1');if(cfg){S.cfgAt=Date.now();keepHist();lastCfg=snapNow()}localStorage.setItem('planner',JSON.stringify(S))}
+function save(cfg){localStorage.setItem('dirty','1');if(cfg){S.cfgAt=Date.now();if(lastCfg)syncAlt(JSON.parse(lastCfg).slots);keepHist();lastCfg=snapNow()}localStorage.setItem('planner',JSON.stringify(S))}
 function merge(a,b){const c=(b.cfgAt>a.cfgAt)?b:a,log={},ticks={...a.ticks};
  [...a.log,...b.log].forEach(l=>{if(!log[l.id]||l.x)log[l.id]=l});
  for(const[k,v]of Object.entries(b.ticks))if(!ticks[k]||v[1]>ticks[k][1])ticks[k]=v;
@@ -115,7 +115,7 @@ const V={
  else h='<div class="now"><b>Hôm nay hết khung học rồi</b></div>';
  return h+'<h2>Hôm nay</h2>'+td.map(s=>`<div class="row"><b>${s.s}–${s.e}</b> ${esc(book(s.b)?.name||'(trống)')} ${S.log.some(l=>!l.x&&l.slot==s.id&&l.d==iso(n))?'✓':''}</div>`).join('')},
 'Kế hoạch'(){const p=plan();return`<h2>Kế hoạch</h2><p>${f(p.cap)} giờ hiệu quả/tuần. ${p.need?p.need<=p.cap?'Đủ cho các deadline, dư '+f(p.cap-p.need):'<span class="bad">Thiếu '+f(p.need-p.cap)+'</span>':'Chưa có deadline'} giờ.</p>`+p.r.map(x=>`<details class="row"><summary><b>${esc(x.b.name)}</b> <span class="${/Trễ|Chưa/.test(x.st)?'bad':''}">${x.st}</span><br><span class="m">${f(x.d)}/${x.b.total} ${esc(x.b.unit)}. Nên học ${f(x.alloc)} giờ/tuần, đã xếp ${f(x.got)}. ${x.end?'Xong khoảng '+iso(x.end):''}</span><div class="bar"><i style="width:${Math.round(Math.min(1,x.d/x.b.total)*100)}%"></i><b>${Math.round(Math.min(1,x.d/x.b.total)*100)}%</b></div></summary>${x.b.total>60?'<p class="m">Sách nhiều bài: ghi tiến độ bằng nút Xong ở màn Bây giờ hoặc tab Nhật ký.</p>':Array.from({length:x.b.total},(_,i)=>`<button class="u ${S.ticks[x.b.id+':'+(i+1)]?.[0]?'on':''}" onclick="tick('${x.b.id}:${i+1}')">${i+1}</button>`).join(' ')}</details>`).join('')},
-'Sách'(){return`<h2>Sách và khóa học (${S.books.length})</h2>`+S.books.map((b,i)=>{const F=(l,k,t)=>inp(l,t,k=='hpu'&&!b[k]?'':b[k],`upd('books',${i},'${k}',${t=='number'?'+this.value':'this.value'})`);return`<div class="row" style="border-left:6px solid ${gcol(b)}">${F('Tài liệu','name','text')}${F('Đơn vị','unit','text')}${F('Tổng số','total','number')}${F('Ngày bắt đầu (trống = chung)','st','date')}${F('Ưu tiên 0-5','pri','number')}${F('Deadline','dl','date')}<div style="flex-basis:100%;display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end"><b style="flex-basis:100%;font-size:14px">Thời gian cho 1 ${esc(b.unit)}</b>${[['h','Học lý thuyết','tự ước'],['t','Thực hành','không'],['o','Ôn tập','không']].map(([k,l,ph])=>{const v=hours(b,k);return`<label>${l}<input type="number" min="0" step="any" style="width:90px" placeholder="${ph}" value="${v===''?'':f(v*UF(b))}" onchange="setTime(${i},'${k}',this.value)"></label>`}).join('')}<label>Đơn vị${sel(b.un||'h',[['h','giờ'],['m','phút']],`setUnit(${i},this.value)`)}</label></div>${prefBox(b,i)}<label>Thực hành dùng${sel(b.tl||'0',[['1','Tool'],['0','Không dùng tool']],`upd('books',${i},'tl',this.value)`)}</label><label>Ôn tập bằng${sel(b.rd||'p',[['p','Điện thoại'],['c','Máy tính']],`upd('books',${i},'rd',this.value)`)}</label><label>Nhóm${sel(b.g||'',[['','(không)'],...(S.groups||[])],`upd('books',${i},'g',this.value)`)}</label><label>Học sau cuốn${sel(b.after||'',[['','(học song song)'],...S.books.filter(o=>canFollow(b,o)).map(o=>[o.id,o.name])],`upd('books',${i},'after',this.value?+this.value:'')`)}</label><label>Giờ học thật<span><input type="number" step="any" style="width:70px" value="${b.hw||''}" onchange="upd('books',${i},'hw',+this.value)"> ${sel(b.hu||'w',[['w','giờ/tuần'],['d','giờ/ngày']],`upd('books',${i},'hu',this.value)`)}</span></label><button onclick="delBook(${i})">Xóa sách</button>${advice(b)}<div class="m" style="flex-basis:100%">${calc(b)}</div></div>`}).join('')+'<p><button onclick="add(\'books\',{name:\'Sách mới\',unit:\'chương\',total:10,hpu:0,pri:3,dl:\'\',rd:\'p\'})">Thêm sách</button></p>'},
+'Sách'(){return`<h2>Sách và khóa học (${S.books.length})</h2>`+S.books.map((b,i)=>{const F=(l,k,t)=>inp(l,t,k=='hpu'&&!b[k]?'':b[k],`upd('books',${i},'${k}',${t=='number'?'+this.value':'this.value'})`);return`<div class="row" style="border-left:6px solid ${gcol(b)}">${F('Tài liệu','name','text')}${F('Đơn vị','unit','text')}${F('Tổng số','total','number')}${F('Ngày bắt đầu (trống = chung)','st','date')}${F('Ưu tiên 0-5','pri','number')}${inp('Khung tối thiểu (phút)','number',b.mn||30,`upd('books',${i},'mn',+this.value)`)}${F('Deadline','dl','date')}<div style="flex-basis:100%;display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end"><b style="flex-basis:100%;font-size:14px">Thời gian cho 1 ${esc(b.unit)}</b>${[['h','Học lý thuyết','tự ước'],['t','Thực hành','không'],['o','Ôn tập','không']].map(([k,l,ph])=>{const v=hours(b,k);return`<label>${l}<input type="number" min="0" step="any" style="width:90px" placeholder="${ph}" value="${v===''?'':f(v*UF(b))}" onchange="setTime(${i},'${k}',this.value)"></label>`}).join('')}<label>Đơn vị${sel(b.un||'h',[['h','giờ'],['m','phút']],`setUnit(${i},this.value)`)}</label></div>${prefBox(b,i)}<label>Thực hành dùng${sel(b.tl||'0',[['1','Tool'],['0','Không dùng tool']],`upd('books',${i},'tl',this.value)`)}</label><label>Ôn tập bằng${sel(b.rd||'p',[['p','Điện thoại'],['c','Máy tính']],`upd('books',${i},'rd',this.value)`)}</label><label>Nhóm${sel(b.g||'',[['','(không)'],...(S.groups||[])],`upd('books',${i},'g',this.value)`)}</label><label>Học sau cuốn${sel(b.after||'',[['','(học song song)'],...S.books.filter(o=>canFollow(b,o)).map(o=>[o.id,o.name])],`upd('books',${i},'after',this.value?+this.value:'')`)}</label><label>Giờ học thật<span><input type="number" step="any" style="width:70px" value="${b.hw||''}" onchange="upd('books',${i},'hw',+this.value)"> ${sel(b.hu||'w',[['w','giờ/tuần'],['d','giờ/ngày']],`upd('books',${i},'hu',this.value)`)}</span></label><button onclick="delBook(${i})">Xóa sách</button>${advice(b)}<div class="m" style="flex-basis:100%">${calc(b)}</div></div>`}).join('')+'<p><button onclick="add(\'books\',{name:\'Sách mới\',unit:\'chương\',total:10,hpu:0,pri:3,dl:\'\',rd:\'p\'})">Thêm sách</button></p>'},
 'Khác'(){const g=gh(),w={};S.log.filter(l=>!l.x).forEach(l=>{const d=day(l.d);d.setDate(d.getDate()-(d.getDay()+6)%7);const k=iso(d);w[k]??=[0,0];w[k][0]+=l.u;w[k][1]+=l.h});
  const al={};S.slots.forEach(s=>(al[s.s]??=new Set).add(s.d));
  return`<h2>Cài đặt</h2><div class="row">${inp('Ngày bắt đầu','date',S.start,"set('start',this.value)")}${inp('Hệ số hiệu quả','number',S.eff,"set('eff',+this.value)")}<label>Cách chia giờ${sel(S.mode,['Deadline trước','Theo ưu tiên'],"set('mode',this.value)")}</label></div>
@@ -127,7 +127,7 @@ const V={
 function statusBar(){const g=gh(),d=localStorage.getItem('dirty')=='1';
  const t=!g.repo||!g.token?`<span class="bad">⚠ Chưa bật đồng bộ GitHub, dữ liệu chỉ nằm trên máy này.</span> <button onclick="tab='Khác';draw()">Cài đặt</button>`:d?`<b>● Chưa đồng bộ</b> <button onclick="sync(true)">Đồng bộ ngay</button>`:`✓ Đã đồng bộ${localStorage.getItem('lastsync')?' lúc '+localStorage.getItem('lastsync'):''}`;
  return`<div class="m" style="padding:6px 2px">${t}${/lỗi/.test(msg)&&g.repo?' <span class="bad">'+esc(msg)+'</span>':''}</div>`}
-function draw(){roll();if(!tabs().includes(tab))tab='Bây giờ';document.body&&(document.body.style.paddingBottom=(pick||pickPast)&&tab=='Lịch'?'360px':'');let body;try{body=V[tab]()}catch(e){console.error(e);body='<div class="row bad">Tab này bị lỗi: '+esc(e.message)+'. Chụp màn hình gửi lại để sửa.</div>'}$('v').innerHTML=statusBar()+body;$('n').innerHTML=tabs().map(k=>`<button class="${k==tab?'on':''}" onclick="tab='${k}';draw();scrollTo(0,0)">${k}</button>`).join('')}
+function draw(){roll();if(!tabs().includes(tab))tab='Bây giờ';document.body&&(document.body.style.paddingBottom=(pick||pickPast||pickLock)&&tab=='Lịch'?'360px':'');let body;try{body=V[tab]()}catch(e){console.error(e);body='<div class="row bad">Tab này bị lỗi: '+esc(e.message)+'. Chụp màn hình gửi lại để sửa.</div>'}$('v').innerHTML=statusBar()+body;$('n').innerHTML=tabs().map(k=>`<button class="${k==tab?'on':''}" onclick="tab='${k}';draw();scrollTo(0,0)">${k}</button>`).join('')}
 function upd(a,i,k,v){S[a][i][k]=(k=='b'||k=='after')&&v?+v:v;if(a=='slots'&&k!='k')fix(S[a][i]);save(1);draw()}
 function set(k,v){S[k]=v;save(1);draw()}
 function add(a,o){S[a].push({id:Date.now(),...o});save(1);draw()}
@@ -231,7 +231,7 @@ function applyCells(keys,mode){const by={};keys.forEach(k=>{const[d,m]=k.split('
   const out=[],used=new Set();Object.keys(c).map(Number).sort((a,b)=>a-b).forEach(k=>{const p=out[out.length-1],v=c[k],from=old.find(o=>mins(o.s)<=k&&k<mins(o.e)),src=touched.has(k)?'new':from?.id;
    if(p&&mins(p.e)==k&&p.src==src&&p.t==v.t&&p.b==v.b&&kk(p)==kk(v))p.e=hm(k+15);else{let oid=from&&!used.has(from.id)?from.id:++id;used.add(oid);const o={id:oid,d,s:hm(k),e:hm(k+15),t:v.t,b:v.b,src};if(v.k)o.k=v.k;out.push(o)}});
   out.forEach(o=>delete o.src);S.slots=S.slots.filter(s=>s.d!=d).concat(out)}
- picked.clear();anchor=pick=pickPast=null;save(1);draw()}
+ picked.clear();anchor=pick=pickPast=pickLock=null;save(1);draw()}
 function tap(d,m){if(!anchor){anchor={d,m};return draw()}applyCells(rect(anchor,{d,m}),brush)}
 function warn(){return warn0()+shortage()}
 function warn0(){const p=plan(),left=sum(p.r,x=>x.h);
@@ -244,20 +244,20 @@ const weekDate=d=>plus(iso(new Date()),wkOff*7-((new Date().getDay()+6)%7)+WEEK.
 function pastPanel(){const P=pickPast;if(!P||P.wk!=wkOff||brush!='Sửa')return'';const s=daySlots(P.d).find(x=>x.id==P.id);if(!s||!bookOf(s))return'';
  const txt=forecast(plus(P.d,-WEEK.indexOf(P.w)))[P.d+'|'+s.id]||'',late=P.d>=BS(bookOf(s))&&!logsOf(P.d,s).length?entry(P.d,s):'',now_=S.slots.find(x=>x.d==P.w&&x.s<s.e&&s.s<x.e);
  return`<div class="row ed">${late||`<span style="flex-basis:100%"><b>${P.w} ${s.s}–${s.e}</b> ${esc(bookOf(s).name)}<br><span class="m">${esc(txt)}</span></span>`}${now_?`<button onclick="pick=${now_.id};pickPast=null;draw()">Sửa lịch từ nay</button>`:''}<button onclick="pickPast=null;draw()">Đóng</button></div>`}
-const tap0=tap;tap=(d,m)=>{pickPast=null;if(brush!='Sửa'){pick=null;return tap0(d,m)}
- const on=weekDate(d),was=slotsOn(on).find(s=>m>=mins(s.s)&&m<mins(s.e));if(was&&bookOf(was)&&ended(on,was)&&daySlots(on).some(x=>x.id==was.id)){pick=null;pickPast={w:d,d:on,id:was.id,wk:wkOff};return draw()}pick=S.slots.find(s=>s.d==d&&m>=mins(s.s)&&m<mins(s.e))?.id??null;draw()};
+const tap0=tap;tap=(d,m)=>{pickPast=pickLock=null;if(brush!='Sửa'){pick=null;return tap0(d,m)}
+ const on=weekDate(d),was=slotsOn(on).find(s=>m>=mins(s.s)&&m<mins(s.e));if(was?.lk&&!ended(on,was)){pick=null;pickLock={id:was.lk,wk:wkOff};return draw()}if(was&&bookOf(was)&&ended(on,was)&&daySlots(on).some(x=>x.id==was.id)){pick=null;pickPast={w:d,d:on,id:was.id,wk:wkOff};return draw()}pick=S.slots.find(s=>s.d==d&&m>=mins(s.s)&&m<mins(s.e))?.id??null;draw()};
 const addCap=(t,q)=>POOLS.filter(x=>x==q?!t.includes(q):t.includes(x)).join('')||t;
 function setCap(i,q){const s=S.slots[i];s.t=addCap(s.t,q);fix(s);save(1);draw()}
 const capBtns=(t,on)=>POOLS.map(q=>`<button class="cap ${t.includes(q)?'sel':''}" onclick="${on(q)}">${t.includes(q)?'✓ ':''}${ICO[q]} ${CAP[q]}</button>`).join(' ');
 function edit(){const i=S.slots.findIndex(s=>s.id==pick),s=S.slots[i];if(!s)return'';const u=`upd('slots',${i},`;
  const day_=weekDate(s.d),gone=ended(day_,s),exp=gone?'Đang sửa lịch từ bây giờ trở đi, quá khứ giữ nguyên.':forecast(plus(day_,-WEEK.indexOf(s.d)))[day_+'|'+s.id];
- return`<div class="row ed">${exp?`<span class="m" style="flex-basis:100%">${esc(exp)}</span>`:''}<b>${s.d}</b><input type="time" step="900" value="${s.s}" onchange="${u}'s',this.value)"><input type="time" step="900" value="${s.e}" onchange="${u}'e',this.value)">${capBtns(s.t,q=>`setCap(${i},'${q}')`)}${sel(s.b,[['','(chưa xếp sách)'],...S.books.map(x=>[x.id,x.name])],u+"'b',this.value)")}${sel(kk(s),['h','t','o'].filter(k=>!book(s.b)||ratio(book(s.b),k)>0).map(k=>[k,KL[k]]),u+"'k',this.value)")}${wrong(s)?bad('Sai khung: việc này cần '+dev(book(s.b),kk(s))):''}<button onclick="S.slots.splice(${i},1);pick=null;save(1);draw()">Xóa</button><button onclick="pick=null;draw()">Đóng</button></div>`}
+ return`<div class="row ed">${exp?`<span class="m" style="flex-basis:100%">${esc(exp)}</span>`:''}<b>${s.d}</b><input type="time" step="900" value="${s.s}" onchange="${u}'s',this.value)"><input type="time" step="900" value="${s.e}" onchange="${u}'e',this.value)">${capBtns(s.t,q=>`setCap(${i},'${q}')`)}${sel(s.b,[['','(chưa xếp sách)'],...S.books.map(x=>[x.id,x.name])],u+"'b',this.value)")}${sel(kk(s),['h','t','o'].filter(k=>!book(s.b)||ratio(book(s.b),k)>0).map(k=>[k,KL[k]]),u+"'k',this.value)")}${wrong(s)?bad('Sai khung: việc này cần '+dev(book(s.b),kk(s))):''}<button onclick="S.slots.splice(${i},1);pick=null;save(1);draw()">Xóa</button><button onclick="pick=null;draw()">Đóng</button>${lockForm(s)}</div>`}
 function grid(){const TD=wkOff?'':D[new Date().getDay()],nw=new Date().getHours()*60+new Date().getMinutes(),m0=Math.floor(nw/15)*15,X=(nw%15)/15*100,mon=plus(iso(new Date()),wkOff*7-((new Date().getDay()+6)%7)),col_=WEEK.map((d,i)=>slotsOn(plus(mon,i))),all=col_.map(cellsOf),offAt=(i,m)=>offsOn(plus(mon,i)).find(o=>m2(o.s)<m+15&&m2(o.e)>m),FC=forecast(mon);let rows='';
  for(let m=300;m<1440;m+=15)rows+=`<tr><th>${m%60?'':hm(m)}</th>${WEEK.map((d,i)=>{const v=all[i][m],s=col_[i].find(x=>mins(x.s)==m),b=v&&bookOf(v),col=b&&gcol(b);
   const o=v&&col_[i].find(x=>m>=mins(x.s)&&m<mins(x.e)),ob=o&&bookOf(o),tip=o?`${d} ${o.s}–${o.e}\n${ob?KL[FC.real[plus(mon,i)+'|'+o.id]||kk(o)]+': '+ob.name:'(trống)'}${FC[plus(mon,i)+'|'+o.id]?'\n'+FC[plus(mon,i)+'|'+o.id]:''}\nKhung: ${[...o.t].map(q=>CAP[q]).join(', ')}${wrong(o)?'\nSAI KHUNG: cần '+dev(ob,kk(o)):''}`:'',n=s?Math.round(hrs(s)*4):0,of=offAt(i,m),ofTip=of?`NGHỈ ${offLabel(of)}${of.note?': '+of.note:''}\n`:'';
-  return`<td data-d="${d}" data-m="${m}" title="${esc(ofTip+tip)}" class="c ${of?'off':''} ${d==TD?'tdc':''} ${v&&!b?'av':''} ${picked.has(key(d,m))?'pk':''} ${anchor&&anchor.d==d&&anchor.m==m?'an':''}" ${b?`style="background:${col};border-top-color:${col};border-bottom-color:${col}"`:''} onclick="tap('${d}',${m})">${m==m0&&!wkOff?`<i class="nl" style="top:${X}%"></i>`:''}${of&&(m==300||!offAt(i,m-15))?'<i class="ol">Nghỉ</i>':''}${s?`<div class="nm ${n==1?'one':''} ${s.id==pick?'an':''} ${wrong(s)?'wr':''}" style="height:${n*23-2}px;color:${b?ink(col):'inherit'}">${n==1?'':icons(s.t)+'<br>'}${s.b&&bookOf(s)?'['+KS[FC.real[plus(mon,i)+'|'+s.id]||kk(s)]+'] ':''}${esc(bookOf(s)?.name||'(trống)')}</div>`:''}</td>`}).join('')}</tr>`;
- const hint=brush=='Sửa'?'Bấm vào một khung để sửa (khung đã qua: xem hoặc ghi bù). Kéo chuột hoặc Ctrl+bấm để chọn nhiều ô. Sửa lịch không đổi các ngày đã qua.':brush=='Tô'?'Chọn 1, 2 hoặc cả 3 loại, rồi kéo chuột qua vùng cần tô (điện thoại: chạm ô đầu rồi ô cuối, được nhiều ngày).':'Kéo chuột qua vùng cần xóa (điện thoại: chạm ô đầu rồi ô cuối).';
- return`<h2>Lịch tuần</h2><p><button onclick="wkOff--;draw()">‹ Tuần trước</button> <button onclick="wkOff=0;draw()">Tuần này</button> <button onclick="wkOff++;draw()">Tuần sau ›</button> <span class="m">${plus(mon,0).split('-').reverse().join('/')} – ${plus(mon,6).split('-').reverse().join('/')}. Khung giờ lặp mỗi tuần, sửa ở tuần nào cũng áp dụng cho mọi tuần.</span></p><p>${['Sửa','Tô','Xóa'].map(t=>`<button class="${brush==t?'an':''}" onclick="brush='${t}';anchor=pick=pickPast=null;picked.clear();draw()">${t}</button>`).join(' ')} <button onclick="auto()">Tự xếp sách</button></p>${brush=='Tô'?`<p>${capBtns(paint,q=>`paint=addCap(paint,'${q}');draw()`)}</p>`:''}<p class="m">${hint}<br>${POOLS.map(q=>ICO[q]+' '+CAP[q]).join(' · ')}${(S.groups||[]).length?'<br>'+S.groups.map(g=>dot({g})+esc(g)).join(' &nbsp; '):''}</p><table class="g"><tr><th></th>${WEEK.map((d,i)=>`<th class="${d==TD?'tdh':''}">${d} ${plus(mon,i).slice(8)}/${plus(mon,i).slice(5,7)}<br>${f(Object.keys(all[i]).length/4)}h</th>`).join('')}</tr>${rows}</table>${offPanel()}${picked.size?selBar():pickPast?pastPanel():edit()}`}
+  return`<td data-d="${d}" data-m="${m}" title="${esc(ofTip+tip)}" class="c ${of?'off':''} ${d==TD?'tdc':''} ${v&&!b?'av':''} ${picked.has(key(d,m))?'pk':''} ${anchor&&anchor.d==d&&anchor.m==m?'an':''}" ${b?`style="background:${col};border-top-color:${col};border-bottom-color:${col}"`:''} onclick="tap('${d}',${m})">${m==m0&&!wkOff?`<i class="nl" style="top:${X}%"></i>`:''}${of&&(m==300||!offAt(i,m-15))?'<i class="ol">Nghỉ</i>':''}${s?`<div class="nm ${n==1?'one':''} ${s.id==pick?'an':''} ${wrong(s)?'wr':''}" style="height:${n*23-2}px;color:${b?ink(col):'inherit'}">${n==1?'':icons(s.t)+'<br>'}${s.lk?'🔒 ':''}${s.b&&bookOf(s)?'['+KS[FC.real[plus(mon,i)+'|'+s.id]||kk(s)]+'] ':''}${esc(bookOf(s)?.name||'(trống)')}</div>`:''}</td>`}).join('')}</tr>`;
+ const hint=brush=='Sửa'?'Bấm vào một khung để sửa (khung đã qua: xem hoặc ghi bù). Kéo chuột hoặc Ctrl+bấm để chọn nhiều ô. Sửa lịch không đổi các ngày đã qua. Khung 🔒 phải mở khóa mới sửa được.':brush=='Tô'?'Chọn 1, 2 hoặc cả 3 loại, rồi kéo chuột qua vùng cần tô (điện thoại: chạm ô đầu rồi ô cuối, được nhiều ngày).':'Kéo chuột qua vùng cần xóa (điện thoại: chạm ô đầu rồi ô cuối).';
+ return`<h2>Lịch tuần</h2><p><button onclick="wkOff--;draw()">‹ Tuần trước</button> <button onclick="wkOff=0;draw()">Tuần này</button> <button onclick="wkOff++;draw()">Tuần sau ›</button> <span class="m">${plus(mon,0).split('-').reverse().join('/')} – ${plus(mon,6).split('-').reverse().join('/')}. Khung giờ lặp mỗi tuần, sửa ở tuần nào cũng áp dụng cho mọi tuần.</span></p><p>${['Sửa','Tô','Xóa'].map(t=>`<button class="${brush==t?'an':''}" onclick="brush='${t}';anchor=pick=pickPast=pickLock=null;picked.clear();draw()">${t}</button>`).join(' ')} <button onclick="auto()">Tự xếp sách</button></p>${brush=='Tô'?`<p>${capBtns(paint,q=>`paint=addCap(paint,'${q}');draw()`)}</p>`:''}<p class="m">${hint}<br>${POOLS.map(q=>ICO[q]+' '+CAP[q]).join(' · ')}${(S.groups||[]).length?'<br>'+S.groups.map(g=>dot({g})+esc(g)).join(' &nbsp; '):''}</p><table class="g"><tr><th></th>${WEEK.map((d,i)=>`<th class="${d==TD?'tdh':''}">${d} ${plus(mon,i).slice(8)}/${plus(mon,i).slice(5,7)}<br>${f(Object.keys(all[i]).length/4)}h</th>`).join('')}</tr>${rows}</table>${offPanel()}${picked.size?selBar():pickLock?lockPanel():pickPast?pastPanel():edit()}`}
 let wkOff=0;const OFF={day:['Cả ngày','00:00','24:00'],am:['Sáng (trước 12:00)','00:00','12:00'],pm:['Chiều (12:00–18:00)','12:00','18:00'],eve:['Tối (sau 18:00)','18:00','24:00'],own:['Tự nhập giờ']},offForm={from:'',to:'',kind:'day',s:'13:00',e:'15:00',note:''};
 const offLabel=o=>Object.values(OFF).find(v=>v[1]==o.s&&v[2]==o.e)?.[0].toLowerCase()||o.s+'–'+o.e,vn=d=>d.split('-').reverse().join('/');
 function addOff(){const from=offForm.from,to=offForm.to||from,[,s,e]=offForm.kind=='own'?['',offForm.s,offForm.e]:OFF[offForm.kind];if(!from)return alert('Chọn ngày nghỉ trước');if(to<from)return alert('Ngày kết thúc đang trước ngày bắt đầu');if(!(e>s))return alert('Giờ kết thúc phải sau giờ bắt đầu');
@@ -275,78 +275,122 @@ function mouseSelect(){const cell=e=>e.target.closest?.('td[data-d]'),at=td=>({d
  addEventListener('pointerdown',e=>{mute=false;const td=cell(e);if(!td||e.pointerType!='mouse'||e.button)return;e.preventDefault();const add=e.ctrlKey||e.metaKey;drag={a:at(td),b:at(td),add,moved:false,base:add?[...picked]:[]}});
  addEventListener('pointerover',e=>{const td=drag&&cell(e);if(!td)return;const b=at(td);if(!drag.moved&&b.d==drag.a.d&&b.m==drag.a.m)return;drag.moved=true;drag.b=b;show()});
  addEventListener('pointerup',()=>{const g=drag;drag=null;if(!g)return;const r=rect(g.a,g.b);
-  if(g.add){mute=true;anchor=pick=pickPast=null;if(!g.moved&&picked.has(r[0]))picked.delete(r[0]);else r.forEach(k=>picked.add(k));draw()}
-  else if(g.moved){mute=true;anchor=pick=pickPast=null;picked.clear();if(brush=='Sửa'){r.forEach(k=>picked.add(k));draw()}else applyCells(r,brush)}
+  if(g.add){mute=true;anchor=pick=pickPast=pickLock=null;if(!g.moved&&picked.has(r[0]))picked.delete(r[0]);else r.forEach(k=>picked.add(k));draw()}
+  else if(g.moved){mute=true;anchor=pick=pickPast=pickLock=null;picked.clear();if(brush=='Sửa'){r.forEach(k=>picked.add(k));draw()}else applyCells(r,brush)}
   else if(picked.size){picked.clear();draw()}});
  addEventListener('click',e=>{if(mute&&cell(e)){e.stopPropagation();e.preventDefault()}mute=false},true);
  addEventListener('keydown',e=>{if(e.key=='Escape'&&(picked.size||anchor)){picked.clear();anchor=null;draw()}})}
 V['Lịch']=()=>grid()+check()+byDay();
-// inside one unbroken stretch of time keep all work of a book together: review, then theory, then practice
-function together(out){const runs=[];out.forEach(o=>{const r=runs[runs.length-1],p=r&&r[r.length-1];if(p&&p.d==o.d&&p.e==o.s)r.push(o);else runs.push([o])});
- const perms=L=>L.length<2?[L]:L.flatMap((x,i)=>perms([...L.slice(0,i),...L.slice(i+1)]).map(p=>[x,...p])),rank={o:0,h:1,t:2};let id=Math.max(Date.now(),...out.map(o=>o.id))+1;
- const inWin=(pf,d,a,z)=>inDays(pf,d)&&a>=pf.a-15&&z<=pf.z+15;
- return runs.flatMap(run=>{const items=[];run.forEach(o=>{const k=kk(o),n=mins(o.e)-mins(o.s),x=items.find(x=>x.b==o.b&&x.k==k),pf=o.b?prefOf(book(o.b),k):null,w=!!pf&&inWin(pf,o.d,mins(o.s),mins(o.e));
-   if(x){x.n+=n;x.w=x.w&&w}else items.push({b:o.b,k,n,pf,w})});
-  const books=[...new Set(items.map(x=>x.b))],groups=books.map(b=>items.filter(x=>x.b==b).sort((x,y)=>rank[x.k]-rank[y.k]));if(books.length>6)return run;
-  const lay=G=>{let a=mins(run[0].s);const res=[];for(const x of G.flat()){const z=a+x.n;if(x.w&&!inWin(x.pf,run[0].d,a,z))return null;
-     for(const s of run){const from=Math.max(a,mins(s.s)),to=Math.min(z,mins(s.e));if(to<=from)continue;if(x.b&&!fits(book(x.b),x.k,s))return null;
-      const p=res[res.length-1];if(p&&p.b==x.b&&kk(p)==x.k&&p.t==s.t)p.e=hm(to);else{const o={id:0,d:s.d,t:s.t,s:hm(from),e:hm(to),b:x.b};if(x.k!='h')o.k=x.k;res.push(o)}}a=z}return res};
-  // empty time goes last; otherwise change the original order of the books as little as possible
-  const moved=p=>p.reduce((n,g,i)=>n+p.slice(i+1).filter(h=>books.indexOf(h[0].b)<books.indexOf(g[0].b)).length+(g[0].b?0:100*(p.length-1-i)),0);
-  for(const p of perms(groups).sort((x,y)=>moved(x)-moved(y))){const res=lay(p);if(res){res.forEach((o,i)=>o.id=run[i]?run[i].id:++id);return res}}
-  return run})}
-function daily(want,free,inWin,put){const days=WEEK.filter(d=>free.some(s=>s.d==d&&s.n));if(!days.length)return;
- const cap=d=>sum(free.filter(s=>s.d==d),s=>s.n),ids=[...new Set(want.map(x=>x.b.id))],books=ids.map(id=>{const W=want.filter(x=>x.b.id==id),b=W[0].b;return{b,W,u:sum(W,x=>x.n),day:b.hu=='d'&&asked(b)>0,T:{}}});
- // a per-day book that is just short of one unit a day borrows from the largest book, so that no day lacks it
- books.filter(B=>B.day&&B.u>=days.length*.6).forEach(B=>{while(B.u<days.length){const D=books.filter(x=>x!=B&&x.u>days.length).sort((x,y)=>y.u-x.u)[0];if(!D)break;[...D.W].sort((x,y)=>y.n-x.n)[0].n--;D.u--;[...B.W].sort((x,y)=>y.n-x.n)[0].n++;B.u++}});
- // whole 15-minute units per day; the spare ones rotate between days
- const spread=(B,i,weight)=>{const tw=sum(days,weight);let acc=((i*3)%7)/7,given=0;days.forEach((d,j)=>{acc+=tw?B.u*weight(d)/tw:0;const v=j==days.length-1?B.u-given:Math.floor(acc+1e-9)-Math.floor(((i*3)%7)/7)-given;B.T[d]=Math.max(0,v);given+=B.T[d]})};
- books.forEach((B,i)=>{if(B.day)spread(B,i,()=>1)});
- const rest={};days.forEach(d=>rest[d]=Math.max(0,cap(d)-sum(books.filter(B=>B.day),B=>B.T[d])));
- books.forEach((B,i)=>{if(!B.day)spread(B,i,d=>rest[d])});
- // an over-full day: trim the largest share first (low priority sooner) and keep every book in the day
- days.forEach(d=>{let over=sum(books,B=>B.T[d])-cap(d);while(over>0){const B=books.filter(B=>B.T[d]>1).sort((x,y)=>y.T[d]*(6-(+y.b.pri||1))-x.T[d]*(6-(+x.b.pri||1)))[0];if(!B)break;B.T[d]--;over--}});
- const rare=B=>Math.min(...B.W.map(x=>sum(free.filter(s=>fits(x.b,x.k,s)),s=>s.n)));
- days.forEach(d=>{[...books].sort((x,y)=>rare(x)-rare(y)||+y.b.pri-+x.b.pri).forEach(B=>{let need=B.T[d];
-   while(need>0){const can=x=>x.n>0&&free.some(s=>s.d==d&&s.n&&fits(x.b,x.k,s));const x=B.W.filter(can).sort((p,q)=>(q.k=='t')-(p.k=='t')||q.n-p.n)[0];if(!x)break;
-    const s=free.filter(s=>s.d==d&&s.n&&fits(x.b,x.k,s)).sort((a,b)=>(x.pf?inWin(x,b)-inWin(x,a):0)||a.t.length-b.t.length||Math.min(b.n,need)-Math.min(a.n,need)||a.a-b.a)[0];
-    const n=Math.min(s.n,need,x.n);need-=n;x.n-=n;x.days.push(d);put(s,n,x.b.id,x.k)}})})}
-// what was typed against what the calendar really holds
-function shortage(){const cap=sum(S.slots,hrs)*S.eff,days=WEEK.filter(d=>S.slots.some(s=>s.d==d)),P=plan(1).r;
- const L=P.filter(x=>x.act&&!x.prev&&+x.b.pri&&asked(x.b)>0).map(x=>x.b);if(!L.length||!days.length)return'';
- const total=sum(L,asked),rows=L.flatMap(b=>{const mine=S.slots.filter(s=>s.b==b.id),got=sum(mine,hrs)*S.eff,miss=days.filter(d=>!mine.some(s=>s.d==d)),low=got<asked(b)-.25,daily_=b.hu=='d';
-  if(!low&&!(daily_&&miss.length))return[];const per=daily_?'ngày':'tuần';
-  return[`<div><b>${esc(b.name)}</b> (ưu tiên ${b.pri}): đặt ${f(+b.hw)} giờ/${per}, lịch đang có ${f(daily_?got/7:got)} giờ/${per}${daily_&&miss.length?', không có ngày '+miss.join(', '):''}.</div>`]});
+// ---- arranging books on the calendar
+const minU=b=>Math.max(1,Math.ceil((+b.mn||30)/15)),minMin=b=>minU(b)*15;
+// hours typed per day that cannot even fill one minimum block
+const tooLow=b=>b.hu=='d'&&asked(b)>0&&+b.hw/S.eff*60<minMin(b)-.5;
+// hours typed per week only fill this many days
+const maxDays=(b,n)=>b.hu!='d'&&asked(b)>0?Math.min(n,Math.floor(asked(b)/S.eff*60/minMin(b)+.05)):n;
+const fitsT=(b,kinds,t)=>kinds.some(k=>fits(b,k,{t}));
+const liveLocks=(st,d)=>(st.locks||[]).filter(l=>!l.x&&l.from<=d&&(!l.to||d<=l.to)&&st.books.some(b=>b.id==l.b));
+// calendar of state st (current or remembered) on date d: the arrangement of that period, locked blocks on top
+function resolved(st,d){const w=D[day(d).getDay()],arr=(st.alt||[]).find(p=>d>=p.from&&d<=p.to)?.slots??st.slots;let L=arr.filter(s=>s.d==w);
+ liveLocks(st,d).filter(l=>l.d==w).forEach(l=>{L=L.flatMap(s=>{if(!(s.s<l.e&&l.s<s.e))return[s];const o=[];if(s.s<l.s)o.push({...s,id:s.id+.1,e:l.s});if(s.e>l.e)o.push({...s,id:s.id+.2,s:l.e});return o});
+  const n={id:l.sid,d:w,t:l.t,s:l.s,e:l.e,b:l.b,lk:l.id};if(l.k!='h')n.k=l.k;L.push(n)});
+ return L.sort((a,b)=>a.s<b.s?-1:a.s>b.s?1:0)}
+// one week: every book every day in one block of at least its minimum, then grow the blocks into the free time
+// a few ways of filling the week; keep the one that serves the books most evenly
+function arrange(locks,tpl){let best=null;for(const bonus of[.15,0,.5,-.25])for(const seg of[0,1,-1]){const r=arrange1(locks,tpl,bonus,seg);if(!best||r.cost<best.cost-1e-9)best=r}return best.out}
+function arrange1(locks,tpl,bonus,seg){const P=plan(1).r.filter(x=>x.act&&!x.prev&&+x.b.pri&&x.b.total>0);
+ const books=P.map(x=>{const kinds=['o','h','t'].filter(k=>x.P[k]>0),want={},used={};kinds.forEach(k=>{const q=pool(x.b,k);want[k]=x.W[q]?x.A[q]/S.eff*4*x.P[k]/x.W[q]:0;used[k]=0});
+   return{b:x.b,id:x.b.id,pri:+x.b.pri,mn:minU(x.b),kinds,want,used,U:sum(kinds,k=>want[k]),low:tooLow(x.b),pf:Object.fromEntries(kinds.map(k=>[k,prefOf(x.b,k)]))}}).filter(B=>B.kinds.length).sort((a,b)=>b.pri-a.pri||(a.b.dl||'9').localeCompare(b.b.dl||'9'));
+ const byId=new Map(books.map(B=>[B.id,B]));
+ // the week as 15 minute cells
+ const days=WEEK.map(d=>{const c={};tpl.filter(s=>s.d==d).forEach(s=>{for(let m=mins(s.s);m<mins(s.e);m+=15)c[m]={d,m,t:s.t,sid:s.id,own:0}});
+   locks.filter(l=>l.d==d).forEach(l=>{for(let m=mins(l.s);m<mins(l.e);m+=15)c[m]={d,m,t:l.t,sid:l.sid,own:l.b,k:l.k,lk:l.id}});
+   const runs=[];Object.values(c).sort((a,b)=>a.m-b.m).forEach(u=>{const r=runs[runs.length-1];if(r&&r[r.length-1].m+15==u.m)r.push(u);else runs.push([u])});
+   return{d,runs,all:runs.flat()}}).filter(D_=>D_.all.length);
+ const n=days.length,here=(D_,B)=>D_.all.filter(u=>u.own==B.id).length,nDays=B=>days.filter(D_=>here(D_,B)).length;
+ books.forEach(B=>{B.max=maxDays(B.b,n);B.target=B.U/Math.max(1,B.max)});
+ const fit=(B,u)=>fitsT(B.b,B.kinds,u.t),inPf=(B,u)=>B.kinds.some(k=>{const p=B.pf[k];return p&&inDays(p,u.d)&&u.m>=p.a-15&&u.m+15<=p.z+15&&fits(B.b,k,{t:u.t})});
+ // free fitting stretches of a run
+ const gaps=(run,ok)=>{const out=[];let g=[];run.forEach(u=>{if(!u.own&&ok(u))g.push(u);else{if(g.length)out.push(g);g=[]}});if(g.length)out.push(g);return out};
+ // step 1: the minimum block of as many books as possible, each day
+ [...days].sort((a,b)=>b.all.length-a.all.length).forEach(D_=>{const list=books.filter(B=>!B.low&&!here(D_,B)&&nDays(B)<B.max&&B.max>0),room=B=>D_.all.filter(u=>!u.own&&fit(B,u)).length;
+  list.sort((a,b)=>(a.max<n)-(b.max<n)||room(a)-room(b)||b.pri-a.pri);
+  let best={score:-1,pick:[]},nodes=0;const cur=[];
+  const go=(i,score)=>{if(++nodes>30000)return;if(i==list.length){if(score>best.score)best={score,pick:cur.map(x=>({...x}))};return}
+   if(score+(list.length-i)*1100<=best.score)return;const B=list[i];
+   D_.runs.forEach(run=>gaps(run,u=>fit(B,u)).forEach(g=>{if(g.length<B.mn)return;const at=new Set([0,g.length-B.mn]),w=g.findIndex(u=>inPf(B,u));if(w>=0)at.add(Math.min(w,g.length-B.mn));
+     at.forEach(j=>{const cells=g.slice(j,j+B.mn);cells.forEach(u=>u.own=B.id);cur.push({B,cells});
+       go(i+1,score+1000+B.pri*10+cells.filter(u=>inPf(B,u)).length*5-(cells.some(u=>u.t.includes('t'))&&!B.kinds.includes('t')?3:0)+(g.length>=B.mn*2?seg*2:0));cur.pop();cells.forEach(u=>u.own=0)})}));
+   go(i+1,score)};
+  go(0,0);best.pick.forEach(x=>x.cells.forEach(u=>u.own=x.B.id))});
+ // step 2: give the remaining time to whoever is furthest below its daily share, next to its own block when possible
+ const key_=(D_,B,add,u)=>(here(D_,B)+add)/Math.max(.5,B.target)-B.pri*1e-3-(u.t.includes('t')&&B.kinds.includes('t')&&B.want.t>0?.5:0)-(inPf(B,u)?.05:0);
+ for(let guard=0;guard<2000;guard++){let best=null;const offer=(k,cells,B)=>{if(!best||k<best.k-1e-9)best={k,cells,B}};
+  days.forEach(D_=>D_.runs.forEach(run=>{run.forEach((u,i)=>{if(u.own)return;[run[i-1],run[i+1]].forEach(v=>{const B=v&&byId.get(v.own);if(B&&!B.low&&fit(B,u))offer(key_(D_,B,1,u),[u],B)})});
+    books.forEach(B=>{if(B.low||run.some(u=>u.own==B.id)||!here(D_,B)&&nDays(B)>=B.max)return;gaps(run,u=>fit(B,u)).forEach(g=>{if(g.length>=B.mn)offer(key_(D_,B,1,g[0])+bonus,g.slice(0,B.mn),B)})})}));
+  if(!best)break;best.cells.forEach(u=>u.own=best.B.id)}
+ // step 3: stretches shorter than every minimum still get a book (reported in the warning box)
+ days.forEach(D_=>D_.runs.forEach(run=>gaps(run,()=>true).forEach(g=>{const L=books.filter(B=>!B.low&&!run.some(u=>u.own==B.id)&&g.every(u=>fit(B,u)));
+   const B=L.sort((a,b)=>(a.mn>g.length)-(b.mn>g.length)||key_(D_,a,g.length,g[0])-key_(D_,b,g.length,g[0]))[0];if(B)g.forEach(u=>u.own=B.id)})));
+ // kinds of work inside each block: review, then theory, then practice
+ const blocks=[];days.forEach(D_=>D_.runs.forEach(run=>run.forEach(u=>{if(!u.own||u.lk){if(u.lk&&byId.get(u.own))byId.get(u.own).used[u.k]++;return}const x=blocks[blocks.length-1];if(x&&x.B.id==u.own&&x.c[x.c.length-1].m+15==u.m&&x.c[0].d==u.d)x.c.push(u);else blocks.push({B:byId.get(u.own),c:[u]})})));
+ const choices=x=>x.B.kinds.filter(k=>x.c.some(u=>fits(x.B.b,k,{t:u.t}))).length;
+ [...blocks].sort((a,b)=>choices(a)-choices(b)).forEach(x=>{const B=x.B,left=k=>B.want[k]-B.used[k];let k=null;
+  x.c.forEach(u=>{const ok=B.kinds.filter(k=>fits(B.b,k,{t:u.t}));if(!k||!ok.includes(k)||left(k)<=0)k=ok.includes('t')&&left('t')>0?'t':ok.sort((a,b)=>left(b)-left(a))[0];u.k=k;B.used[k]++});
+  const all=x.c.every(u=>u.t==x.c[0].t);if(all){const rank={o:0,h:1,t:2},ks=x.c.map(u=>u.k).sort((a,b)=>rank[a]-rank[b]);x.c.forEach((u,i)=>u.k=ks[i])}});
+ let id=Math.max(Date.now(),...tpl.map(s=>Math.ceil(s.id)))+1;const seen=new Set(locks.map(l=>l.sid)),out=[];
+ days.forEach(D_=>{let p=null;D_.all.forEach(u=>{const b=u.own||'',k=b?u.k||'h':'h';if(p&&p.end==u.m&&p.o.b==b&&kk(p.o)==k&&p.o.t==u.t&&p.lk==u.lk){p.end+=15;p.o.e=hm(p.end);return}
+   const sid=u.lk?u.sid:seen.has(u.sid)?++id:u.sid;seen.add(sid);const o={id:sid,d:D_.d,t:u.t,s:hm(u.m),e:hm(u.m+15),b};if(k!='h')o.k=k;out.push(o);p={o,end:u.m+15,lk:u.lk}})});
+ // lower is better: days without a book, blocks that are too short, then how far books are from their share
+ let cost=0;books.forEach(B=>{if(B.low)return;cost+=1000*Math.max(0,Math.min(B.max,n)-nDays(B))*B.pri;if(B.U>0){const got=sum(days,D_=>here(D_,B));cost+=10*B.pri*Math.max(0,1-got/B.U)**2}
+  days.forEach(D_=>D_.runs.forEach(run=>{let len=0;run.forEach((u,i)=>{if(u.own==B.id){len++;if(!run[i+1]||run[i+1].own!=B.id){if(len<B.mn)cost+=1;len=0}}})}))});
+ return{out,cost}}
+let autoing=false;
+auto=function(){if(!confirm('Xếp lại sách cho toàn bộ lịch tuần? Khung đã khóa được giữ nguyên.'))return;
+ const today=iso(new Date()),L=(S.locks||[]).filter(l=>!l.x&&(!l.to||l.to>=today)&&book(l.b)),forever=L.filter(l=>l.from<=today&&!l.to),ranged=L.filter(l=>!forever.includes(l)),tpl=S.slots.map(s=>({...s}));
+ const pts=[...new Set(ranged.flatMap(l=>[l.from>today?l.from:today,...(l.to?[plus(l.to,1)]:[])]))].sort(),alt=[];
+ pts.forEach((a,i)=>{const act=ranged.filter(l=>l.from<=a&&(!l.to||l.to>=a));if(act.length)alt.push({from:a,to:pts[i+1]?plus(pts[i+1],-1):'9999-12-31',slots:arrange([...forever,...act],tpl)})});
+ S.slots=arrange(forever,tpl);S.alt=alt;pick=pickPast=pickLock=null;picked.clear();autoing=true;try{save(1)}finally{autoing=false}draw()};
+// a change made by hand to the weekly calendar also goes into the calendars of locked periods
+function syncAlt(oldSlots){if(autoing||!S.alt?.length)return;WEEK.forEach(d=>{const a=cellsOf(oldSlots.filter(s=>s.d==d)),b=cellsOf(S.slots.filter(s=>s.d==d)),sig=v=>v?[v.t,v.b,v.k||'h'].join():'',ch=[...new Set([...Object.keys(a),...Object.keys(b)])].filter(m=>sig(a[m])!=sig(b[m]));if(!ch.length)return;
+  S.alt.forEach(p=>{const c=cellsOf(p.slots.filter(s=>s.d==d));ch.forEach(m=>b[m]?c[m]=b[m]:delete c[m]);let id=Date.now()+Math.floor(Math.random()*1e5),o=null;const out=[];
+   Object.keys(c).map(Number).sort((x,y)=>x-y).forEach(m=>{const v=c[m];if(o&&mins(o.e)==m&&o.t==v.t&&o.b==v.b&&kk(o)==(v.k||'h'))o.e=hm(m+15);else{o={id:++id,d,t:v.t,s:hm(m),e:hm(m+15),b:v.b};if(v.k)o.k=v.k;out.push(o)}});
+   p.slots=p.slots.filter(s=>s.d!=d).concat(out)})})}
+// what needs the user's attention in the calendar of the coming 7 days
+function shortage(){const today=iso(new Date()),week=[0,1,2,3,4,5,6].map(i=>{const d=plus(today,i);return{w:D[day(d).getDay()],L:resolved(S,d)}}).filter(x=>x.L.length).sort((a,b)=>WEEK.indexOf(a.w)-WEEK.indexOf(b.w));
+ const act=plan(1).r.filter(x=>x.act&&!x.prev&&+x.b.pri&&x.b.total>0).map(x=>({b:x.b,kinds:['o','h','t'].filter(k=>x.P[k]>0)}));if(!act.length||!week.length)return'';
+ const rows=[],cap=sum(S.slots,hrs)*S.eff,typed=act.map(x=>x.b).filter(asked),total=sum(typed,asked);
+ act.forEach(({b,kinds})=>{const name='<b>'+esc(b.name)+'</b>',mn=minMin(b);
+  if(tooLow(b)){rows.push(`${name}: không xếp. Bạn đặt ${Math.round(+b.hw/S.eff*60)} phút lịch/ngày (${f(+b.hw)} giờ học thật), thấp hơn khung tối thiểu ${mn} phút. Tăng giờ học thật hoặc giảm khung tối thiểu.`);return}
+  const max=maxDays(b,week.length),present=week.filter(x=>x.L.some(s=>s.b==b.id)).length,miss={};
+  week.filter(x=>!x.L.some(s=>s.b==b.id)).forEach(x=>{const cells=cellsOf(x.L),ms=Object.keys(cells).map(Number).sort((p,q)=>p-q),ok=ms.filter(m=>fitsT(b,kinds,cells[m].t));let run=0,long=0,prev=null;ok.forEach(m=>{run=prev==m-15?run+1:1;prev=m;long=Math.max(long,run)});
+   const why=max<week.length&&present>=max?`đặt ${f(asked(b))} giờ/tuần chỉ đủ ${max} ngày với khung ${mn} phút`:!ok.length?'ngày đó không có khung nào hợp (cần '+[...new Set(kinds.map(k=>CAP[pool(b,k)]))].join(' hoặc ')+')':long*15<mn?`không có khoảng liền nào hợp đủ ${mn} phút`:ok.some(m=>!cells[m].b)?'còn chỗ trống, bấm Tự xếp sách':'các sách khác đã chiếm hết chỗ hợp (mỗi cuốn giữ mức tối thiểu hoặc khung đã khóa); giảm khung tối thiểu, thêm khung, hoặc bấm Tự xếp sách nếu bạn vừa sửa';
+   (miss[why]??=[]).push(x.w)});
+  Object.entries(miss).forEach(([why,ds])=>rows.push(`${name} vắng <b>${ds.join(', ')}</b>: ${why}.`));
+  const short=[];week.forEach(x=>{let p=null;const B=[];x.L.filter(s=>s.b==b.id).forEach(s=>{if(p&&p.e==s.s){p.e=s.e;p.lk=p.lk||s.lk}else B.push(p={s:s.s,e:s.e,lk:s.lk})});B.forEach(q=>{const len=mins(q.e)-mins(q.s);if(len<mn&&!q.lk)short.push(`${x.w} ${q.s} (${len} phút)`)})});
+  if(short.length)rows.push(`${name} có khung ngắn hơn ${mn} phút vì chỗ trống đó quá ngắn: ${short.join(', ')}.`)});
+ plan().r.filter(x=>x.act&&+x.b.pri&&x.b.total>0&&(x.prev||!started(x.b))).forEach(x=>rows.push(`<b>${esc(x.b.name)}</b> chưa xếp ngày nào: ${x.prev?'đang chờ học xong '+esc(x.prev.b.name)+' (ô "Học sau cuốn")':'đến '+dm(BS(x.b))+' mới bắt đầu'}.`));
+ typed.forEach(b=>{if(tooLow(b))return;const got=sum(week.flatMap(x=>x.L).filter(s=>s.b==b.id),hrs)*S.eff;if(got<asked(b)-.25){const d=b.hu=='d';rows.push(`<b>${esc(b.name)}</b> thiếu giờ: đặt ${f(+b.hw)} giờ/${d?'ngày':'tuần'}, lịch đang có ${f(d?got/week.length:got)}.`)}});
  if(!rows.length&&total<=cap+.25)return'';
- return`<div class="row" style="display:block"><b class="bad">⚠ Chưa xếp đủ giờ bạn đặt</b><div>Tổng bạn đặt <b>${f(total)}</b> giờ học thật/tuần, cả lịch có <b>${f(cap)}</b> giờ${total>cap+.25?` (thiếu ${f(total-cap)} giờ)`:''}.</div>${rows.join('')}<div class="m">Muốn đủ: giảm "Giờ học thật" của sách nào đó trong tab Sách hoặc thêm khung trên Lịch, rồi bấm Tự xếp sách. Đã sửa giờ mà chưa bấm thì lịch vẫn là bản cũ.</div></div>`}
-const lich318=V['Lịch'];V['Lịch']=()=>shortage()+lich318();
-auto=function(){if(!confirm('Xếp lại sách cho toàn bộ lịch tuần? Khung có thể bị cắt nhỏ.'))return;
- const want=[];plan(1).r.filter(x=>x.alloc&&x.h>0).forEach(x=>['h','t','o'].forEach(k=>{const q=pool(x.b,k);if(x.P[k]>0&&x.A[q]>0)want.push({b:x.b,k,q0:q,q:x.A[q]/S.eff*4*x.P[k]/x.W[q],days:[]})}));
- const nb=sum(S.slots,hrs)*4,target=Math.min(nb,Math.round(sum(want,x=>x.q)));want.forEach(x=>x.n=Math.floor(x.q+1e-9));let extra=target-sum(want,x=>x.n);[...want].sort((a,b)=>(b.q-b.n)-(a.q-a.n)).forEach(x=>{if(extra>0){x.n++;extra--}});
- want.forEach(x=>x.c=Math.min(6,Math.max(2,Math.ceil(x.n/7))));
- const free=S.slots.map(s=>({id:s.id,d:s.d,t:s.t,a:mins(s.s),n:Math.round(hrs(s)*4)})).filter(s=>s.n>0).sort((p,q)=>WEEK.indexOf(p.d)-WEEK.indexOf(q.d)||p.a-q.a).reduce((L,s)=>{const p=L[L.length-1];if(p&&p.d==s.d&&p.t==s.t&&p.a+p.n*15==s.a)p.n+=s.n;else L.push(s);return L},[]),out=[];let id=Date.now();
- const put=(s,n,b,k)=>{const o={id:s.id||++id,d:s.d,t:s.t,s:hm(s.a),e:hm(s.a+n*15),b};if(k&&k!='h')o.k=k;out.push(o);s.id=0;s.a+=n*15;s.n-=n};
- const gap=(x,d)=>Math.min(7,...x.days.map(e=>{const k=Math.abs(WEEK.indexOf(e)-WEEK.indexOf(d));return Math.min(k,7-k)}));
- want.forEach(x=>x.pf=prefOf(x.b,x.k));
- // cut free time at the edges of the preferred windows so that a block is wholly inside or outside
- want.filter(x=>x.pf).forEach(x=>[x.pf.a,x.pf.z].forEach(t=>{for(let i=0;i<free.length;i++){const s=free[i],c=Math.round((t-s.a)/15);if(c>1&&c<s.n-1){free.splice(i+1,0,{...s,id:0,a:s.a+c*15,n:s.n-c});s.n=c}}}));
- const inWin=(x,s)=>inDays(x.pf,s.d)&&s.a>=x.pf.a-15&&s.a+s.n*15<=x.pf.z+15;
- const place=(G,also)=>{for(let more=true;more;){more=false;for(const x of G){if(x.n<=0)continue;
-   const size=x.n-x.c<2?x.n:x.c,ok=s=>s.n&&fits(x.b,x.k,s)&&also(x,s),room=d=>sum(free.filter(s=>s.d==d&&ok(s)),s=>s.n);
-   const score=s=>gap(x,s.d)*1000+Math.min(s.n,size)*100+room(s.d)-s.t.length*1500;
-   const s=free.filter(ok).sort((a,b)=>score(b)-score(a))[0];if(!s)continue;
-   let n=Math.min(s.n,Math.max(2,size));if(s.n-n<2)n=s.n;x.n-=n;x.days.push(s.d);put(s,n,x.b.id,x.k);more=true}}};
- daily(want,free,inWin,put);
- const room_=x=>sum(free.filter(s=>fits(x.b,x.k,s)&&inWin(x,s)),s=>s.n);
- place(want.filter(x=>x.pf).sort((a,b)=>room_(a)-room_(b)||b.n-a.n),inWin);
- const wide=q=>sum(free.filter(s=>s.t.includes(q)),s=>s.n),order=[...POOLS].sort((a,b)=>wide(a)-wide(b));
- for(const q of order)place(want.filter(x=>x.q0==q).sort((a,b)=>b.n-a.n),()=>true);
- free.forEach(s=>{if(s.n)put(s,s.n,'','h')});out.sort((a,b)=>WEEK.indexOf(a.d)-WEEK.indexOf(b.d)||mins(a.s)-mins(b.s));S.slots=together(out).reduce((L,o)=>{const p=L[L.length-1];if(p&&p.d==o.d&&p.e==o.s&&p.t==o.t&&p.b==o.b&&kk(p)==kk(o))p.e=o.e;else L.push(o);return L},[]);pick=null;picked.clear();save(1);draw()};
+ return`<div class="row" style="display:block"><b class="bad">⚠ Cần bạn xem lại lịch (7 ngày tới)</b><div>Tổng bạn đặt <b>${f(total)}</b> giờ học thật/tuần, cả lịch có <b>${f(cap)}</b> giờ${total>cap+.25?` (thiếu ${f(total-cap)} giờ)`:''}.</div>${rows.map(r=>`<div>${r}</div>`).join('')}<div class="m">Sửa trong tab Sách (Giờ học thật, Khung tối thiểu) hoặc thêm khung trên Lịch, rồi bấm Tự xếp sách.</div></div>`}
+// ---- locked blocks
+let pickLock=null;
+const dm=d=>d.split('-').reverse().join('/'),lockRange=l=>`từ ${dm(l.from)} ${l.to?'đến '+dm(l.to):'trở đi (không hạn)'}`;
+function lockSlot(id){const s=S.slots.find(x=>x.id==id),today=iso(new Date()),from=$('lkf').value||today,to=$('lkt').value;if(!s||!book(s.b))return alert('Khung chưa có sách để khóa.');if(to&&to<from)return alert('Ngày kết thúc đang trước ngày bắt đầu.');if(to&&to<today)return alert('Khoảng khóa đã qua hết.');
+ (S.locks??=[]).forEach(l=>{if(!l.x&&l.d==s.d&&l.s<s.e&&s.s<l.e&&(!to||l.from<=to)&&(!l.to||from<=l.to))l.x=1});
+ S.locks.push({id:Date.now(),sid:s.id,d:s.d,s:s.s,e:s.e,t:s.t,b:s.b,k:kk(s),from:from<today?today:from,to});pick=null;save(1);draw()}
+function relock(id){const l=S.locks.find(x=>x.id==id),from=$('lkf').value||iso(new Date()),to=$('lkt').value;if(to&&to<from)return alert('Ngày kết thúc đang trước ngày bắt đầu.');l.from=from;l.to=to;pickLock=null;save(1);draw()}
+function unlock(id){S.locks.find(x=>x.id==id).x=1;pickLock=null;save(1);draw()}
+function lockPanel(){const P=pickLock,l=P&&(S.locks||[]).find(x=>x.id==P.id&&!x.x);if(!l||P.wk!=wkOff||brush!='Sửa'||!book(l.b))return'';
+ return`<div class="row ed"><span style="flex-basis:100%">🔒 <b>${l.d} ${l.s}–${l.e}</b> ${esc(book(l.b).name)} [${KL[l.k]}]<br><span class="m">Đang khóa ${lockRange(l)}. Tự xếp sách không đổi khung này. Muốn đổi giờ hoặc sách thì mở khóa trước.</span></span><label>Từ ngày<input type="date" id="lkf" value="${l.from}"></label><label>Đến ngày (trống = mãi)<input type="date" id="lkt" value="${l.to}"></label><button onclick="relock(${l.id})">Lưu ngày</button><button onclick="unlock(${l.id})">Mở khóa</button><button onclick="pickLock=null;draw()">Đóng</button></div>`}
+const lockForm=s=>s.b&&book(s.b)?`<div style="flex-basis:100%;display:flex;gap:8px;flex-wrap:wrap;align-items:end"><label>Khóa từ ngày<input type="date" id="lkf"></label><label>đến ngày (trống = mãi)<input type="date" id="lkt"></label><button onclick="lockSlot(${s.id})">🔒 Khóa khung này</button></div>`:'';
+function lockList(){const today=iso(new Date()),L=(S.locks||[]).filter(l=>!l.x&&(!l.to||l.to>=today)&&book(l.b)).sort((a,b)=>WEEK.indexOf(a.d)-WEEK.indexOf(b.d)||a.s.localeCompare(b.s));
+ return L.length?`<h2>Khung đang khóa (${L.length})</h2>${L.map(l=>`<div class="row">🔒 <b>${l.d} ${l.s}–${l.e}</b> ${esc(book(l.b).name)} <span class="m">${lockRange(l)}</span> <button onclick="unlock(${l.id})">Mở khóa</button></div>`).join('')}`:''}
+const lich319=V['Lịch'];V['Lịch']=()=>shortage()+lich319()+lockList();
 function ring(){if(!('Notification' in window)||Notification.permission!='granted')return;const n=new Date(),m=n.getHours()*60+n.getMinutes();
  daySlots(iso(n)).forEach(s=>{const b=book(s.b),k=iso(n)+' '+s.s;if(!b||!started(b)||s.d!=D[n.getDay()]||m<mins(s.s)||m>=mins(s.s)+5||localStorage.getItem('rang')==k)return;localStorage.setItem('rang',k);
   const x=new Notification(s.s+'–'+s.e+': ['+KL[tgt(s).k]+'] '+b.name,{body:'Đến giờ học rồi',icon:'icon.png',requireInteraction:true});x.onclick=()=>{window.focus();tab='Bây giờ';draw();x.close()}})}
 function allow(){if(!('Notification' in window))return alert('Máy này không hỗ trợ thông báo ở đây');Notification.requestPermission().then(p=>{if(p=='granted'){new Notification('Đã bật nhắc giờ',{body:'Giữ app mở, thu nhỏ cũng được'});ring()}else alert('Thông báo đang bị chặn, hãy cho phép trong cài đặt trang của trình duyệt')})}
-const VER='v3.18';
+const VER='v3.19';
 const khac2=V['Khác'];V['Khác']=()=>'<div class="m">Phiên bản app: <b>'+VER+'</b></div><h2>Thông báo trên máy này</h2><p><button onclick="allow()">Bật thông báo</button></p>'+khac2();
 if(typeof window!='undefined')setInterval(ring,20000);
 V['Hướng dẫn']=()=>{const d=(t,b,o)=>`<details class="row" ${o?'open':''} style="display:block"><summary><b>${t}</b></summary>${b}</details>`;return'<h2>Hướng dẫn dùng</h2>'+
@@ -453,13 +497,13 @@ const strip=(h,names)=>h.replace(new RegExp('<label>('+names.join('|')+')[\\s\\S
 const nowF=V['Bây giờ'],lichF=V['Lịch'],sachF=V['Sách'],khacF=V['Khác'];
 V['Bây giờ']=()=>simple?warn()+nowF().split('<h2>Tiến độ theo ngày</h2>')[0]:nowF();
 V['Lịch']=()=>{if(!simple)return lichF();const p=plan(1),L=p.r.map(x=>[x,x.got-x.alloc/S.eff]).filter(([x,c])=>x.left&&x.alloc&&Math.abs(c)>.25),w=S.slots.filter(wrong).length;
- return grid()+'<h2>Tình trạng lịch</h2>'+(L.length||w?L.map(([x,c])=>`<div class="row">${esc(x.b.name)}: ${c<0?bad('thiếu '+(-c).toFixed(1)+' giờ lịch/tuần'):'dư '+c.toFixed(1)+' giờ lịch/tuần'}</div>`).join('')+(w?`<div class="row bad">${w} khung xếp sai loại việc</div>`:''):'<div class="row">Lịch đã đủ giờ cho mọi sách.</div>')+'<p class="m">Thiếu thì tô thêm giờ hoặc bấm Tự xếp sách. Dư thì có thể xóa bớt khung.</p>'};
+ return shortage()+grid()+lockList()+'<h2>Tình trạng lịch</h2>'+(L.length||w?L.map(([x,c])=>`<div class="row">${esc(x.b.name)}: ${c<0?bad('thiếu '+(-c).toFixed(1)+' giờ lịch/tuần'):'dư '+c.toFixed(1)+' giờ lịch/tuần'}</div>`).join('')+(w?`<div class="row bad">${w} khung xếp sai loại việc</div>`:''):'<div class="row">Lịch đã đủ giờ cho mọi sách.</div>')+'<p class="m">Thiếu thì tô thêm giờ hoặc bấm Tự xếp sách. Dư thì có thể xóa bớt khung.</p>'};
 V['Sách']=()=>simple?strip(sachF(),['Ưu tiên 0-5','Giờ học thật']):sachF();
 V['Khác']=()=>{const sw=simple?'<div class="row" style="display:block"><b>Chế độ đơn giản</b> đang bật. <button onclick="setMode(false)">Chuyển sang đầy đủ</button></div><details class="row" style="display:block"><summary><b>Cách dùng nhanh</b></summary><ol><li><b>Sách</b>: nhập tên, đơn vị (từ, trang...), tổng số, giờ/đơn vị, deadline nếu có.</li><li><b>Lịch</b>: tô giờ học được, bấm Tự xếp sách.</li><li>Đến giờ có thông báo (xem mục bên dưới), mở <b>Bây giờ</b> xem phần cần học.</li><li>Học xong bấm <b>Xong</b>. Học ít hơn thì sửa số trước khi bấm.</li><li>Dòng đầu trang Bây giờ cho biết xong tất cả khi nào và có sách nào không kịp.</li></ol></details>':'<div class="row" style="display:block">Chế độ <b>đầy đủ</b> đang bật. <button onclick="setMode(true)">Chuyển sang đơn giản</button></div>';
  return sw+(simple?strip(khacF(),['Hệ số hiệu quả','Cách chia giờ']):khacF())};
 const nkF=V['Nhật ký'];V['Nhật ký']=()=>today()+nkF();
 for(const k of ['Bây giờ','Kế hoạch','Lịch','Nhật ký','Sách','Khác','Hướng dẫn']){const v=V[k];delete V[k];V[k]=v}
-if(typeof document!='undefined'){lastCfg=snapNow();mouseSelect();draw();sync();setInterval(()=>{if((tab=='Bây giờ'&&!openMiss||tab=='Lịch'&&!pick&&!pickPast&&!anchor&&!picked.size&&!drag)&&document.activeElement.tagName!='INPUT')draw()},30000);
+if(typeof document!='undefined'){lastCfg=snapNow();mouseSelect();draw();sync();setInterval(()=>{if((tab=='Bây giờ'&&!openMiss||tab=='Lịch'&&!pick&&!pickPast&&!pickLock&&!anchor&&!picked.size&&!drag)&&document.activeElement.tagName!='INPUT')draw()},30000);
  document.addEventListener('visibilitychange',()=>{if(!document.hidden){draw();sync()}});
  addEventListener('beforeunload',e=>{const g=gh();if(g.repo&&g.token&&localStorage.getItem('dirty')=='1'){e.preventDefault();e.returnValue=''}});
  navigator.serviceWorker?.register('sw.js')}
