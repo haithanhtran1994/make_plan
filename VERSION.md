@@ -25,3 +25,4 @@
 - v3.18: Tự xếp sách dùng Giờ học thật và ưu tiên; mỗi ngày xếp nhiều sách nhất có thể; báo khi không đủ giờ.
 - v3.19: khung tối thiểu theo từng sách; khóa khung theo khoảng ngày; mỗi sách xuất hiện mỗi ngày, vắng thì báo lý do.
 - v3.20: sửa lỗi ngày sau lặp lại phần bù của hôm nay; thẻ sách có thanh tên.
+- v3.21: nút Sửa cho khung đã ghi (tab Bây giờ và Lịch).

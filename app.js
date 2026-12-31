@@ -242,10 +242,10 @@ const k0=V['Kế hoạch'];V['Kế hoạch']=()=>warn()+k0();
 let pick=null,pickPast=null;
 const weekDate=d=>plus(iso(new Date()),wkOff*7-((new Date().getDay()+6)%7)+WEEK.indexOf(d));
 function pastPanel(){const P=pickPast;if(!P||P.wk!=wkOff||brush!='Sửa')return'';const s=daySlots(P.d).find(x=>x.id==P.id);if(!s||!bookOf(s))return'';
- const txt=forecast(plus(P.d,-WEEK.indexOf(P.w)))[P.d+'|'+s.id]||'',late=P.d>=BS(bookOf(s))&&!logsOf(P.d,s).length?entry(P.d,s):'',now_=S.slots.find(x=>x.d==P.w&&x.s<s.e&&s.s<x.e);
- return`<div class="row ed">${late||`<span style="flex-basis:100%"><b>${P.w} ${s.s}–${s.e}</b> ${esc(bookOf(s).name)}<br><span class="m">${esc(txt)}</span></span>`}${now_?`<button onclick="pick=${now_.id};pickPast=null;draw()">Sửa lịch từ nay</button>`:''}<button onclick="pickPast=null;draw()">Đóng</button></div>`}
+ const txt=forecast(plus(P.d,-WEEK.indexOf(P.w)))[P.d+'|'+s.id]||'',done_=logsOf(P.d,s).length>0,late=done_?openEdit==P.d+'|'+s.id?editBox(P.d,s):'':P.d>=BS(bookOf(s))?entry(P.d,s):'',now_=S.slots.find(x=>x.d==P.w&&x.s<s.e&&s.s<x.e);
+ return`<div class="row ed">${late||`<span style="flex-basis:100%"><b>${P.w} ${s.s}–${s.e}</b> ${esc(bookOf(s).name)}<br><span class="m">${esc(txt)}</span></span>`}${done_&&!late?editBtn(P.d,s):''}${now_?`<button onclick="pick=${now_.id};pickPast=null;draw()">Sửa lịch từ nay</button>`:''}<button onclick="pickPast=null;draw()">Đóng</button></div>`}
 const tap0=tap;tap=(d,m)=>{pickPast=pickLock=null;if(brush!='Sửa'){pick=null;return tap0(d,m)}
- const on=weekDate(d),was=slotsOn(on).find(s=>m>=mins(s.s)&&m<mins(s.e));if(was?.lk&&!ended(on,was)){pick=null;pickLock={id:was.lk,wk:wkOff};return draw()}if(was&&bookOf(was)&&ended(on,was)&&daySlots(on).some(x=>x.id==was.id)){pick=null;pickPast={w:d,d:on,id:was.id,wk:wkOff};return draw()}pick=S.slots.find(s=>s.d==d&&m>=mins(s.s)&&m<mins(s.e))?.id??null;draw()};
+ const on=weekDate(d),was=slotsOn(on).find(s=>m>=mins(s.s)&&m<mins(s.e));const got=was&&logsOf(on,was).length>0;if(was?.lk&&!ended(on,was)&&!got){pick=null;pickLock={id:was.lk,wk:wkOff};return draw()}openEdit=null;if(was&&bookOf(was)&&(ended(on,was)||got)&&daySlots(on).some(x=>x.id==was.id)){pick=null;pickPast={w:d,d:on,id:was.id,wk:wkOff};return draw()}pick=S.slots.find(s=>s.d==d&&m>=mins(s.s)&&m<mins(s.e))?.id??null;draw()};
 const addCap=(t,q)=>POOLS.filter(x=>x==q?!t.includes(q):t.includes(x)).join('')||t;
 function setCap(i,q){const s=S.slots[i];s.t=addCap(s.t,q);fix(s);save(1);draw()}
 const capBtns=(t,on)=>POOLS.map(q=>`<button class="cap ${t.includes(q)?'sel':''}" onclick="${on(q)}">${t.includes(q)?'✓ ':''}${ICO[q]} ${CAP[q]}</button>`).join(' ');
@@ -390,7 +390,7 @@ function ring(){if(!('Notification' in window)||Notification.permission!='grante
  daySlots(iso(n)).forEach(s=>{const b=book(s.b),k=iso(n)+' '+s.s;if(!b||!started(b)||s.d!=D[n.getDay()]||m<mins(s.s)||m>=mins(s.s)+5||localStorage.getItem('rang')==k)return;localStorage.setItem('rang',k);
   const x=new Notification(s.s+'–'+s.e+': ['+KL[tgt(s).k]+'] '+b.name,{body:'Đến giờ học rồi',icon:'icon.png',requireInteraction:true});x.onclick=()=>{window.focus();tab='Bây giờ';draw();x.close()}})}
 function allow(){if(!('Notification' in window))return alert('Máy này không hỗ trợ thông báo ở đây');Notification.requestPermission().then(p=>{if(p=='granted'){new Notification('Đã bật nhắc giờ',{body:'Giữ app mở, thu nhỏ cũng được'});ring()}else alert('Thông báo đang bị chặn, hãy cho phép trong cài đặt trang của trình duyệt')})}
-const VER='v3.20';
+const VER='v3.21';
 const khac2=V['Khác'];V['Khác']=()=>'<div class="m">Phiên bản app: <b>'+VER+'</b></div><h2>Thông báo trên máy này</h2><p><button onclick="allow()">Bật thông báo</button></p>'+khac2();
 if(typeof window!='undefined')setInterval(ring,20000);
 V['Hướng dẫn']=()=>{const d=(t,b,o)=>`<details class="row" ${o?'open':''} style="display:block"><summary><b>${t}</b></summary>${b}</details>`;return'<h2>Hướng dẫn dùng</h2>'+
@@ -487,11 +487,19 @@ function missed(){const T=iso(new Date()),rows=[];for(let i=1;i<=7;i++){const d=
  if(!rows.length)return'';const P={};
  return`<h2>Chưa ghi, 7 ngày trước (${rows.length})</h2>`+rows.map(([d,s])=>{const b=book(s.b),p=(P[d]??=planned(d))[s.id],key=d+'|'+s.id;
   return`<div class="row miss">${openMiss==key?entry(d,s)+`<button onclick="openMiss=null;draw()">Đóng</button>`:`<b>${wd(d)} ${d.slice(8)}/${d.slice(5,7)} ${s.s}–${s.e}</b> ${dot(b)}[${p.lab}] ${esc(b.name)} <span class="m">${esc(p.text)}</span> <button onclick="openMiss='${key}';draw()">Ghi</button>`}</div>`}).join('')}
-let selSlot=null;
+let selSlot=null,openEdit=null;
+// fix a block that was already logged; the old entries are kept as deleted so that sync does not bring them back
+function editBox(d,s){const L=logsOf(d,s),b=book(L[0].b),u=sum(L,l=>l.u),h=sum(L,l=>l.h||0);
+ return`<div class="back" style="flex-basis:100%"><b>Sửa kết quả ${d.split('-').reverse().join('/')}, ${s.s}–${s.e}</b> · ${esc(b.name)} [${KL[L[0].k||'h']}]<br>Số ${esc(b.unit)} đã học <input id="eu" type="number" step="0.5" min="0" style="width:80px" value="${+u.toFixed(2)}"> Giờ học thật <input id="eh" type="number" step="any" min="0" style="width:80px" value="${tShow(h)}"> ${tSel('eh')} <button onclick="saveEdit('${d}',${s.id})">Lưu</button> <button onclick="openEdit=null;draw()">Hủy</button></div>`}
+function saveEdit(d,id){const s=daySlots(d).find(x=>x.id==id),L=s?logsOf(d,s):[];if(!L.length){openEdit=null;return draw()}
+ const u=+$('eu').value,old=sum(L,l=>l.h||0),same=+$('eh').value==+($('eh_u').value=='m'?Math.round(old*60):f(old)),h=same?old:tRead('eh');
+ if($('eu').value===''||$('eh').value===''||!(u>=0&&h>=0))return alert('Số không hợp lệ.');
+ const first_=L[0];L.forEach(l=>l.x=1);S.log.push({id:first_.id+.01,d,slot:id,b:first_.b,u,h,tg:sum(L,l=>l.tg||0),k:first_.k||'h'});openEdit=null;save();draw()}
+const editBtn=(d,s)=>`<button onclick="openEdit='${d}|${s.id}';draw()">Sửa</button>`;
 V['Bây giờ']=()=>{const n=new Date(),m=n.getHours()*60+n.getMinutes(),T=iso(n),td=daySlots(T).filter(s=>book(s.b)&&started(book(s.b))).sort((a,b)=>mins(a.s)-mins(b.s)),logged=s=>logsOf(T,s).length>0;
  const cur=td.find(s=>s.id==selSlot)||td.find(s=>m>=mins(s.s)-10&&m<mins(s.e)&&!logged(s))||td.find(s=>mins(s.s)>m),b=cur&&book(cur.b),g=cur&&tgt(cur);
  const card=b?`<div class="now">${cur.id==selSlot&&m>=mins(cur.e)?'Ghi bù khung đã qua':m>=mins(cur.s)-10?'Đang đến giờ':'Khung tiếp theo'}: ${cur.s}–${cur.e}${td.some(x=>m>=mins(x.e)&&!logged(x)&&x.id!=cur.id)?'<div style="margin:6px 0">⚠ Có khung đã qua chưa ghi (xem danh sách Hôm nay). Ghi trước để mục tiêu chính xác.</div>':''}<b>${dot(b)}${esc(b.name)}</b><div style="font-size:20px;margin:4px 0">Hôm nay ${g.lab.toLowerCase()}: ${g.text}</div><div class="m" style="color:#14243a">${g.lab}: ${f(g.d)}/${b.total} ${esc(b.unit)}</div><p>Số ${esc(b.unit)} đã học <input id="du" type="number" step="0.5" value="${g.q}"> Giờ học thật <input id="dh" type="number" step="any" min="0" style="width:80px" value="${tShow(hrs(cur)*S.eff)}"> ${tSel('dh')}</p><button onclick="finish(${cur.id})">Ghi kết quả</button><div class="m" style="color:#14243a;margin-top:8px">Học ít hơn mục tiêu thì sửa số rồi bấm, phần thiếu sẽ được bù dần.</div></div>`:`<div class="now"><b>${offsOn(T).length&&!td.length?'Hôm nay nghỉ':S.books.some(started)?'Hôm nay hết khung học rồi':'Chưa tới ngày bắt đầu ('+first()+')'}</b></div>`;
- return card+misfitNote()+'<h2>Hôm nay</h2>'+offsOn(T).map(o=>`<div class="row m">Nghỉ ${offLabel(o)}${o.note?': '+esc(o.note):''}</div>`).join('')+td.map(s=>{const x=tgt(s);return`<div class="row"><b>${s.s}–${s.e}</b> ${dot(book(s.b))}[${KL[(logged(s)&&logsOf(T,s)[0].k)||x.k]}] ${esc(book(s.b).name)} ${logged(s)?(()=>{const L=logsOf(T,s),u=sum(L,l=>l.u),g=sum(L,l=>l.tg||0);return`<b>✓ đã ghi ${f(u)}${g?'/'+f(g):''} ${esc(book(s.b).unit)}</b>`+(g&&u<g*.95?' '+bad('thiếu '+f(g-u)+', sẽ bù dần'):g&&u>g*1.05?' vượt '+f(u-g):'')})():`<span class="m">${x.text}</span> ${m>=mins(s.e)?bad('Chưa ghi')+` <button onclick="selSlot=${s.id};draw();scrollTo(0,0)">Ghi</button>`:m>=mins(s.s)?'<b>Đang diễn ra</b>':''}`}</div>`}).join('')+missed()};
+ return card+misfitNote()+'<h2>Hôm nay</h2>'+offsOn(T).map(o=>`<div class="row m">Nghỉ ${offLabel(o)}${o.note?': '+esc(o.note):''}</div>`).join('')+td.map(s=>{const x=tgt(s);if(openEdit==T+'|'+s.id&&logged(s))return`<div class="row">${editBox(T,s)}</div>`;return`<div class="row"><b>${s.s}–${s.e}</b> ${dot(book(s.b))}[${KL[(logged(s)&&logsOf(T,s)[0].k)||x.k]}] ${esc(book(s.b).name)} ${logged(s)?(()=>{const L=logsOf(T,s),u=sum(L,l=>l.u),g=sum(L,l=>l.tg||0);return`<b>✓ đã ghi ${f(u)}${g?'/'+f(g):''} ${esc(book(s.b).unit)}</b>`+(g&&u<g*.95?' '+bad('thiếu '+f(g-u)+', sẽ bù dần'):g&&u>g*1.05?' vượt '+f(u-g):'')+' '+editBtn(T,s)})():`<span class="m">${x.text}</span> ${m>=mins(s.e)?bad('Chưa ghi')+` <button onclick="selSlot=${s.id};draw();scrollTo(0,0)">Ghi</button>`:m>=mins(s.s)?'<b>Đang diễn ra</b>':''}`}</div>`}).join('')+missed()};
 let simple=localStorage.getItem('simple')!=='0';
 const tabs=()=>simple?['Bây giờ','Lịch','Sách','Khác']:Object.keys(V);
 function setMode(v){simple=v;localStorage.setItem('simple',v?'1':'0');tab='Khác';draw()}
@@ -505,7 +513,7 @@ V['Khác']=()=>{const sw=simple?'<div class="row" style="display:block"><b>Chế
  return sw+(simple?strip(khacF(),['Hệ số hiệu quả','Cách chia giờ']):khacF())};
 const nkF=V['Nhật ký'];V['Nhật ký']=()=>today()+nkF();
 for(const k of ['Bây giờ','Kế hoạch','Lịch','Nhật ký','Sách','Khác','Hướng dẫn']){const v=V[k];delete V[k];V[k]=v}
-if(typeof document!='undefined'){lastCfg=snapNow();mouseSelect();draw();sync();setInterval(()=>{if((tab=='Bây giờ'&&!openMiss||tab=='Lịch'&&!pick&&!pickPast&&!pickLock&&!anchor&&!picked.size&&!drag)&&document.activeElement.tagName!='INPUT')draw()},30000);
+if(typeof document!='undefined'){lastCfg=snapNow();mouseSelect();draw();sync();setInterval(()=>{if((tab=='Bây giờ'&&!openMiss&&!document.getElementById('eu')||tab=='Lịch'&&!pick&&!pickPast&&!pickLock&&!anchor&&!picked.size&&!drag)&&document.activeElement.tagName!='INPUT')draw()},30000);
  document.addEventListener('visibilitychange',()=>{if(!document.hidden){draw();sync()}});
  addEventListener('beforeunload',e=>{const g=gh();if(g.repo&&g.token&&localStorage.getItem('dirty')=='1'){e.preventDefault();e.returnValue=''}});
  navigator.serviceWorker?.register('sw.js')}
